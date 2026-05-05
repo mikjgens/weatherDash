@@ -117,4 +117,5 @@ function createClocks(grid, screen) {
   }, 1000);
 }
 
-// Export both the builder function AND the shared state objectmodule.exports = { createClocks, sharedState };
+// Export both the builder function AND the shared state object
+module.exports = { createClocks, sharedState };
