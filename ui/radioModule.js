@@ -376,10 +376,12 @@ function createRadio(grid, screen, logBox) {
     maybeAutoNext();
   }, 800);
 
-  loadPlaylist();
+loadPlaylist();
   initPlayer();
 
-  return {};
+  return {
+    playCurrent: playCurrent // This allows app.js to trigger playback
+  };
 }
 
 module.exports = { createRadio };

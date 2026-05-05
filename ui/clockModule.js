@@ -1,3 +1,8 @@
+// =========================================================
+// TIME & GLOBAL CLOCK MODULE (ui/clockModule.js)
+// 24-Hour Military Time + Real Sunrise/Sunset Data
+// =========================================================
+
 const blessed = require('blessed');
 const contrib = require('blessed-contrib');
 
@@ -13,6 +18,7 @@ function createClocks(grid, screen) {
     label: ' LOCAL (24H) ',
     color: 'green',
     display: '00:00',
+    elements: 5,
     border: { type: 'line' },
     style: { border: { fg: 'cyan' } }
   });
@@ -21,7 +27,7 @@ function createClocks(grid, screen) {
   const cycleBox = grid.set(0, 9, 2, 1, blessed.box, {
     label: ' CYCLE ',
     border: { type: 'line' },
-    tags: true,  
+    tags: true,
     align: 'center',  
     valign: 'middle', 
     style: { fg: 'white', border: { fg: 'cyan' } },
@@ -32,7 +38,8 @@ function createClocks(grid, screen) {
   const worldClockBox = grid.set(0, 10, 2, 2, blessed.box, {
     label: ' GLOBAL UPLINK ',
     border: { type: 'line' },
-    tags: true,     style: { fg: 'green', border: { fg: 'cyan' } },
+    tags: true, 
+    style: { fg: 'green', border: { fg: 'cyan' } },
     content: '' 
   });
 
@@ -76,7 +83,8 @@ function createClocks(grid, screen) {
     const secondsLeft = 59 - now.getSeconds();
     const minLStr = String(minutesLeft).padStart(2, '0');
     const secLStr = String(secondsLeft).padStart(2, '0');
-        const alertTag = minutesLeft < 10 ? '{red-fg}' : '{yellow-fg}';
+    
+    const alertTag = minutesLeft < 10 ? '{red-fg}' : '{yellow-fg}';
     const alertEnd = minutesLeft < 10 ? '{/red-fg}' : '{/yellow-fg}';
 
     const totalSlots = 14; 

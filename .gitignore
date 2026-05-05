@@ -1,1 +1,22 @@
+# Environment variables (SECRETS - NEVER commit this!)
+.env
+.env.local
+.env*.local
+
+# Dependencies (rebuilds automatically)
+node_modules/
+package-lock.json
+
+# macOS junk
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Aider (working files)
 .aider*
+
+# IDE and editor junk
+.vscode/
+.idea/
+*.swp
+*.swo

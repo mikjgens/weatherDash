@@ -13,6 +13,7 @@
     "axios": "^1.16.0",
     "blessed": "^0.1.81",
     "blessed-contrib": "^4.8.13",
+    "dotenv": "^17.4.2",
     "drawille": "^2.0.2",
     "figlet": "^1.11.0"
   }
