@@ -13,7 +13,6 @@ function createClocks(grid, screen) {
     label: ' LOCAL (24H) ',
     color: 'green',
     display: '00:00',
-    elements: 5,
     border: { type: 'line' },
     style: { border: { fg: 'cyan' } }
   });
@@ -48,15 +47,7 @@ function createClocks(grid, screen) {
     const colon = now.getSeconds() % 2 === 0 ? ':' : ' ';
     const timeString = `${hours24}${colon}${minStr}`;
 
-    // Get current LCD width for responsive padding
-    const lcdWidth = clockLCD.width || timeString.length;
-    // Center and pad the time string
-    const paddedTime = timeString.padStart(
-      Math.floor((lcdWidth + timeString.length) / 2),
-      ' '
-    ).padEnd(lcdWidth, ' ');
-
-    clockLCD.setDisplay(paddedTime);
+    clockLCD.setDisplay(timeString);
 
     // ==========================================
     // 2. SUNRISE & SUNSET CYCLE
