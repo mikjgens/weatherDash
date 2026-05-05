@@ -1,8 +1,3 @@
-// =========================================================
-// TIME & GLOBAL CLOCK MODULE (ui/clockModule.js)
-// 24-Hour Military Time + Real Sunrise/Sunset Data
-// =========================================================
-
 const blessed = require('blessed');
 const contrib = require('blessed-contrib');
 
@@ -27,7 +22,7 @@ function createClocks(grid, screen) {
   const cycleBox = grid.set(0, 9, 2, 1, blessed.box, {
     label: ' CYCLE ',
     border: { type: 'line' },
-    tags: true,
+    tags: true,  
     align: 'center',  
     valign: 'middle', 
     style: { fg: 'white', border: { fg: 'cyan' } },
@@ -38,8 +33,7 @@ function createClocks(grid, screen) {
   const worldClockBox = grid.set(0, 10, 2, 2, blessed.box, {
     label: ' GLOBAL UPLINK ',
     border: { type: 'line' },
-    tags: true, 
-    style: { fg: 'green', border: { fg: 'cyan' } },
+    tags: true,     style: { fg: 'green', border: { fg: 'cyan' } },
     content: '' 
   });
 
@@ -54,7 +48,15 @@ function createClocks(grid, screen) {
     const colon = now.getSeconds() % 2 === 0 ? ':' : ' ';
     const timeString = `${hours24}${colon}${minStr}`;
 
-    clockLCD.setDisplay(timeString);
+    // Get current LCD width for responsive padding
+    const lcdWidth = clockLCD.width || timeString.length;
+    // Center and pad the time string
+    const paddedTime = timeString.padStart(
+      Math.floor((lcdWidth + timeString.length) / 2),
+      ' '
+    ).padEnd(lcdWidth, ' ');
+
+    clockLCD.setDisplay(paddedTime);
 
     // ==========================================
     // 2. SUNRISE & SUNSET CYCLE
@@ -83,8 +85,7 @@ function createClocks(grid, screen) {
     const secondsLeft = 59 - now.getSeconds();
     const minLStr = String(minutesLeft).padStart(2, '0');
     const secLStr = String(secondsLeft).padStart(2, '0');
-    
-    const alertTag = minutesLeft < 10 ? '{red-fg}' : '{yellow-fg}';
+        const alertTag = minutesLeft < 10 ? '{red-fg}' : '{yellow-fg}';
     const alertEnd = minutesLeft < 10 ? '{/red-fg}' : '{/yellow-fg}';
 
     const totalSlots = 14; 
@@ -116,5 +117,4 @@ function createClocks(grid, screen) {
   }, 1000);
 }
 
-// Export both the builder function AND the shared state object
-module.exports = { createClocks, sharedState };
+// Export both the builder function AND the shared state objectmodule.exports = { createClocks, sharedState };
