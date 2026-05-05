@@ -1,9 +1,4 @@
 ```
-# Environment
-.env
-.env.local
-.env.*
-
-# Editors
-.devcontainer/
+# Dependencies
+node_modules/
 ```

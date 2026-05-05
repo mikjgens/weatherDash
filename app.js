@@ -18,10 +18,7 @@ const { createMarket } = require('./ui/marketModule');
 const { createRadio } = require('./ui/radioModule');
 
 // ── BOOT CHECK ───────────────────────────────────────────
-if (!process.env.OPENSKY_CLIENT_ID || !process.env.OPENSKY_CLIENT_SECRET) {
-  console.error("\x1b[31mCRITICAL ERROR: OPENSKY credentials missing from .env file!\x1b[0m");
-  process.exit(1);
-}
+// No credentials needed - using OpenSky public API
 
 function playStartupSound(logBox) {
   const soundPath = path.join(__dirname, 'sfx', 'welcomeAOL.mp3');
