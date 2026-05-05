@@ -17,38 +17,96 @@ You interact with it using your keyboard, and it shows everything inside your te
 
 ## How to Run It
 
-### Requirements
+### Option 1: Run Locally (macOS)
+
+#### Requirements
 
 - macOS (designed and tested for Mac)
 - [Node.js](https://nodejs.org/) installed
 - [VLC Media Player](https://www.videolan.org/vlc/) installed (for music features)
 
-### Installation & Setup
+#### Installation & Setup
 
-1. **Install Needed Packages:**
-   If you haven't already installed the dependencies, run:
+1. **Clone the Repository:**
+   ```bash
+   git clone https://github.com/mikjgens/permaDash.git
+   cd permaDash
+   ```
+
+2. **Install Dependencies:**
    ```bash
    npm install
    ```
 
-2. **Set Up Your Environment Variables:**
+3. **Set Up Your Environment Variables:**
    Create a file named `.env` in your project's main folder (the same directory as `app.js`). This file stores your API credentials securely and is never uploaded to GitHub.
-
-   Add these lines to your `.env` file with your own credentials:
-
+   
+   Copy the example file and edit it:
+   ```bash
+   cp .env.example .env
+   ```
+   
+   Then edit `.env` with your actual OpenSky credentials:
+   ```
    OPENSKY_CLIENT_ID=your_actual_client_id_here
    OPENSKY_CLIENT_SECRET=your_actual_client_secret_here
+   ```
+   
+   **How to get OpenSky credentials:**
+   - Go to https://opensky-network.org/
+   - Create a free account
+   - Go to your account settings and find your API credentials
+   
+   **Important:** Never share your real `.env` file! It is already in `.gitignore`, which means Git automatically ignores it and will never upload it to GitHub or any public place.
 
-
-**Important:** Never share your real `.env` file! It is already in `.gitignore`, which means Git automatically ignores it and will never upload it to GitHub or any public place.
-
-3. **Start permaDash:**
-In your Terminal, from your project directory, run:
-```bash
-node app.js
-```
+4. **Start permaDash:**
+   In your Terminal, from your project directory, run:
+   ```bash
+   npm start
+   ```
+   or
+   ```bash
+   node app.js
+   ```
 
 The dashboard will fill your terminal screen. Be patient while modules initialize – some live data feeds take a moment to connect.
+
+---
+
+### Option 2: Run in GitHub Codespaces (Browser-Based)
+
+**Don't have Node.js installed? Want to try it right now in your browser?** Use GitHub Codespaces!
+
+1. **Open the repository in Codespaces:**
+   - Go to the GitHub repository page
+   - Click the green **"Code"** button
+   - Click the **"Codespaces"** tab
+   - Click **"Create codespace on main"** (or your branch name)
+
+2. **Wait for setup:**
+   - Codespaces will automatically create a cloud development environment
+   - It will run `npm install` automatically (defined in `.devcontainer/devcontainer.json`)
+   - This takes about 1-2 minutes
+
+3. **Set up your environment variables:**
+   - In the Codespace terminal, copy the example file:
+     ```bash
+     cp .env.example .env
+     ```
+   - Edit the `.env` file with your OpenSky credentials (click the file in the Explorer sidebar to edit)
+
+4. **Run the dashboard:**
+   - Open the terminal in Codespaces (Ctrl+` or Terminal → New Terminal)
+   - Run:
+     ```bash
+     npm start
+     ```
+
+5. **View the dashboard:**
+   - The terminal-based dashboard will appear in the Codespaces terminal
+   - Use your keyboard to interact with it (P, N, B, ESC, etc.)
+
+**Note:** Codespaces gives you 60 hours of free usage per month for personal accounts. The dashboard runs in a full VS Code editor in your browser, complete with a terminal where you can see and interact with permaDash.
 
 ## Keyboard Controls
 
@@ -229,6 +287,7 @@ Yes! Anyone with Node.js and macOS can clone this repository and run it. They'll
 - Clone the repo:
 ```bash
 git clone https://github.com/mikjgens/permaDash.git
+cd permaDash
 ```
 
 - Install dependencies:
@@ -236,14 +295,22 @@ git clone https://github.com/mikjgens/permaDash.git
 npm install
 ```
 
-- Add their own `.env` file with their OpenSky credentials
+- Copy the example environment file and add their own OpenSky credentials:
+```bash
+cp .env.example .env
+```
+Then edit `.env` with their actual credentials.
 
 - Run:
 ```bash
-node app.js
+npm start
 ```
 
-The `.gitignore` file ensures that no one's secrets (`.env` files) are ever committed to GitHub or shared publicly. 
+The `.gitignore` file ensures that no one's secrets (`.env` files) are ever committed to GitHub or shared publicly.
+
+### Try It Right Now in Your Browser!
+
+Don't want to install anything? Click the **"Code"** button on the GitHub repo, go to the **Codespaces** tab, and click **"Create codespace"**. GitHub will spin up a complete development environment in your browser where you can run permaDash instantly! See the "Option 2: Run in GitHub Codespaces" section above for detailed instructions. 
 
 If you want to contribute fixes, features, or improvements, feel free to open issues or submit pull requests!
 
