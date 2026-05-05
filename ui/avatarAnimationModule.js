@@ -1,7 +1,7 @@
-const blessed = require('blessed');
+var blessed = require('blessed');
 
 function createAvatarAnimationModule(parentBox, screen) {
-  const signalBox = blessed.box({
+  var signalBox = blessed.box({
     parent: parentBox,
     top: 0,
     left: 0,
@@ -20,148 +20,141 @@ function createAvatarAnimationModule(parentBox, screen) {
     content: ''
   });
 
-  const idleChars = [' ', '⠁', '⠂', '⠄', '⠈', '⠐'];
-  const activeChars = ['⠁', '⠂', '⠄', '⠐', '⠠', '⢀', '⣀', '⣄', '⣤', '⣶', '⣿'];
-
-  let activeSpeaker = 'alex';
-  let talking = false;
-  let animationTimer = null;
-  let frameTick = 0;
+  var activeChars = ['', '⠂', '', '⠐', '⠠', '⢀', '⣀', '⣄', '⣤', '⣶', '⣿'];
+  var activeSpeaker = 'alex';
+  var talking = false;
+  var animationTimer = null;
+  var frameTick = 0;
 
   function getTheme(name) {
     if (name === 'samantha') {
-      return {
-        color: 'magenta',
-        sourceTag: 'magenta-fg',
-        sourceText: 'SAMANTHA CHANNEL'
-      };
+      return { color: 'magenta', tag: 'magenta-fg', text: 'SAMANTHA CHANNEL' };
     }
-
-    return {
-      color: 'cyan',
-      sourceTag: 'cyan-fg',
-      sourceText: 'ALEX CHANNEL'
-    };
+    return { color: 'cyan', tag: 'cyan-fg', text: 'ALEX CHANNEL' };
   }
 
-  function pickChar(level, isTalking) {
-    const pool = isTalking ? activeChars : idleChars;
-    const safe = Math.max(0, Math.min(level, pool.length - 1));
-    return pool[safe];
+  // Glitch/Scan effect for the source text
+  function getGlitchText(text) {
+    if (talking || Math.random() > 0.15) return text;
+    var chars = text.split('');
+    var glitchIdx = Math.floor(Math.random() * chars.length);
+    chars[glitchIdx] = Math.random() > 0.5 ? '_' : '█';
+    return chars.join('');
   }
 
   function buildSignalGrid(widthChars, heightRows) {
-    const rows = [];
-    const centerX = Math.floor(widthChars / 2);
-    const centerY = Math.floor(heightRows / 2);
+    if (!talking) {
+      var rows = [];
+      var time = frameTick * 0.12; // Doubled speed for "snappier" motion
+      var breathe = 0.75 + 0.25 * Math.sin(frameTick * 0.08);
 
-    for (let y = 0; y < heightRows; y += 1) {
-      let line = '';
-
-      for (let x = 0; x < widthChars; x += 1) {
-        const distX = Math.abs(x - centerX);
-        const distY = Math.abs(y - centerY);
-
-        const waveA = Math.sin((x * 0.55) + (frameTick * 0.45));
-        const waveB = Math.cos((y * 1.15) + (frameTick * 0.28));
-        const waveC = Math.sin((distX * 0.9) - (frameTick * 0.42));
-        const waveD = Math.cos((distY * 1.25) + (frameTick * 0.22));
-
-        let energy = waveA + waveB + waveC + waveD;
-
-        if (talking) {
-          const centerBand = Math.max(0, 7 - distX);
-          const speechPulse = Math.sin((frameTick * 0.95) + (x * 0.75));
-          const verticalBloom = Math.cos((frameTick * 0.35) - (distY * 0.8));
-          energy += (centerBand * 0.95) + (speechPulse * 1.3) + (verticalBloom * 0.8);
-        } else {
-          const idleDrift = Math.cos((frameTick * 0.12) + (distY * 0.55));
-          energy += idleDrift * 0.45;
+      for (var cy = 0; cy < heightRows; cy++) {
+        var line = '';
+        for (var cx = 0; cx < widthChars; cx++) {
+          var mask = 0;
+          for (var py = 0; py < 4; py++) {
+            for (var px = 0; px < 2; px++) {
+              var sx = (cx * 2) + px;
+              var sy = (cy * 4) + py;
+              var dx = (sx - widthChars) / widthChars;
+              var dy = (sy - heightRows * 2) / (heightRows * 2);
+              var dist = Math.sqrt(dx * dx + dy * dy);
+              var angle = Math.atan2(dy, dx) + (time * 0.8);
+              
+              // Higher base value (0.6) to prevent total blackouts
+              var val = 0.6 + Math.sin(dist * 10.0 - time * 2.5) * 0.4;
+              val += Math.cos(angle * 4.0 + time) * 0.3;
+              
+              if (val * breathe > 0.55) {
+                var dotMap = [0x1, 0x8, 0x2, 0x10, 0x4, 0x20, 0x40, 0x80];
+                mask |= dotMap[py * 2 + px];
+              }
+            }
+          }
+          line += String.fromCharCode(0x2800 + mask);
         }
-
-        const rawLevel = talking
-          ? Math.floor((energy + 6.6) * 0.78)
-          : Math.floor((energy + 4.2) * 0.36);
-
-        const maxLevel = talking ? activeChars.length - 1 : idleChars.length - 1;
-        line += pickChar(Math.max(0, Math.min(rawLevel, maxLevel)), talking);
+        rows.push(line);
       }
-
-      rows.push(line);
+      return rows.join('\n');
     }
 
+    // Active mode remains high-energy waves
+    var rows = [];
+    for (var y = 0; y < heightRows; y++) {
+      var line = '';
+      for (var x = 0; x < widthChars; x++) {
+        var wave = Math.sin((x * 0.6) + (frameTick * 0.5)) + Math.cos((y * 1.2) + (frameTick * 0.3));
+        if (talking) wave += Math.sin((frameTick * 1.2) + (x * 0.8)) * 1.5;
+        line += activeChars[Math.max(0, Math.min(Math.floor((wave + 4) * 1.2), activeChars.length - 1))];
+      }
+      rows.push(line);
+    }
     return rows.join('\n');
   }
 
   function buildFrame() {
-    const theme = getTheme(activeSpeaker);
+    var theme = getTheme(activeSpeaker);
+    var glitchedSource = getGlitchText(theme.text);
+    
+    // Chromesthesia Pulse
+    if (!talking) {
+      var glow = Math.sin(frameTick * 0.1);
+      signalBox.style.fg = glow > 0 ? theme.color : 'white';
+      signalBox.style.border.fg = glow > 0 ? theme.color : 'white';
+    } else {
+      signalBox.style.fg = theme.color;
+      signalBox.style.border.fg = theme.color;
+    }
 
-    signalBox.style.fg = theme.color;
-    signalBox.style.border.fg = theme.color;
+    var signalArt = buildSignalGrid(14, 16);
 
-    const signalArt = buildSignalGrid(14, 16);
-
-    const content =
+    // Added the requested line break between SOURCE and STATUS
+    var content = 
 `\n${signalArt}\n
 {white-fg}SOURCE:{/white-fg}
-{${theme.sourceTag}}${theme.sourceText}{/${theme.sourceTag}}
+{${theme.tag}}${glitchedSource}{/${theme.tag}}
 
 {white-fg}STATUS:{/white-fg}
-${talking ? '{green-fg}VOICE ACTIVE{/green-fg}' : '{gray-fg}STANDBY{/gray-fg}'}`;
+${talking ? '{green-fg}VOICE ACTIVE{/green-fg}' : '{gray-fg}QUANTUM FLUX{/gray-fg}'}`;
 
     signalBox.setContent(content);
   }
 
   function startLoop() {
-    if (animationTimer) {
-      clearInterval(animationTimer);
-    }
-
-    animationTimer = setInterval(() => {
+    if (animationTimer) clearInterval(animationTimer);
+    animationTimer = setInterval(function() {
       frameTick += 1;
       buildFrame();
       screen.render();
-    }, talking ? 80 : 220);
+    }, talking ? 70 : 100); // 100ms idle is much smoother for 3D rotation
   }
 
   function setSpeaker(name) {
-    activeSpeaker = name === 'samantha' ? 'samantha' : 'alex';
+    activeSpeaker = (name === 'samantha') ? 'samantha' : 'alex';
     buildFrame();
-    screen.render();
   }
 
   function setTalking(state) {
     talking = !!state;
     buildFrame();
     startLoop();
-    screen.render();
   }
 
   function reset() {
     activeSpeaker = 'alex';
     talking = false;
     frameTick = 0;
-    buildFrame();
     startLoop();
-    screen.render();
   }
 
   function destroy() {
-    if (animationTimer) {
-      clearInterval(animationTimer);
-      animationTimer = null;
-    }
+    if (animationTimer) clearInterval(animationTimer);
   }
 
   buildFrame();
   startLoop();
 
-  return {
-    setSpeaker,
-    setTalking,
-    reset,
-    destroy
-  };
+  return { setSpeaker: setSpeaker, setTalking: setTalking, reset: reset, destroy: destroy };
 }
 
 module.exports = createAvatarAnimationModule;
