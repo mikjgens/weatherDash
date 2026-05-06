@@ -20,7 +20,6 @@ function createAlerts(grid, screen, logBox) {
     content: ''
   });
 
-  // The new Dossier Box for real data
   const dossierBox = blessed.box({
     parent: alertBox,
     top: 2,
@@ -50,22 +49,29 @@ function createAlerts(grid, screen, logBox) {
   let pulseTick = 0;
   let tickerOffset = 0;
   let tickerText = 'LOADING FLORIDA ALERT FEED...';
-  const tickerSpacer = '   •   ';
+  const tickerSpacer = ' • ';
 
   function fetchJson(url, onSuccess, onError) {
-    https.get(url, {
-      headers: {
-        'User-Agent': 'PERMA Tactical Dashboard',
-        'Accept': 'application/geo+json'
+    https.get(
+      url,
+      {
+        headers: {
+          'User-Agent': 'PermaDashboard ([email protected])',
+          'Accept': 'application/geo+json'
+        }
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => { data += chunk; });
+        res.on('end', () => {
+          try {
+            onSuccess(JSON.parse(data));
+          } catch (err) {
+            onError(err);
+          }
+        });
       }
-    }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => { data += chunk; });
-      res.on('end', () => {
-        try { onSuccess(JSON.parse(data)); } 
-        catch (err) { onError(err); }
-      });
-    }).on('error', onError);
+    ).on('error', onError);
   }
 
   function severityRank(value) {
@@ -88,7 +94,9 @@ function createAlerts(grid, screen, logBox) {
   }
 
   function buildTickerMessages(alerts) {
-    if (!alerts.length) return ['NO ACTIVE FLORIDA ALERTS', 'SYSTEM GREEN', 'MONITORING NWS FEED'];
+    if (!alerts.length) {
+      return ['NO ACTIVE FLORIDA ALERTS', 'SYSTEM GREEN', 'NWS FEED ONLINE'];
+    }
     return alerts.slice(0, 6).map((item) => {
       const p = item.properties || {};
       return `${(p.event || 'ALERT').toUpperCase()} • ${(p.urgency || 'UNKNOWN').toUpperCase()} • ${(p.severity || 'UNKNOWN').toUpperCase()}`;
@@ -96,30 +104,37 @@ function createAlerts(grid, screen, logBox) {
   }
 
   function updateAlertData() {
-    fetchJson('https://api.weather.gov/alerts/active?area=FL', (parsed) => {
-      let alerts = Array.isArray(parsed.features) ? parsed.features : [];
-      
-      // Sort by Severity first, then newest effective time
-      activeAlerts = alerts.sort((a, b) => {
-        const pA = a.properties || {};
-        const pB = b.properties || {};
-        const sevDiff = severityRank(pB.severity) - severityRank(pA.severity);
-        if (sevDiff !== 0) return sevDiff;
-        const timeA = new Date(pA.effective || pA.sent || 0).getTime();
-        const timeB = new Date(pB.effective || pB.sent || 0).getTime();
-        return timeB - timeA;
-      });
+    fetchJson(
+      'https://api.weather.gov/alerts/active?area=FL',
+      (parsed) => {
+        const alerts = Array.isArray(parsed.features) ? parsed.features : [];
 
-      tickerText = buildTickerMessages(activeAlerts).join(tickerSpacer) + tickerSpacer;
-      tickerOffset = 0;
-    }, (err) => {
-      tickerText = 'ALERT FEED ERROR • RETRYING • NWS LINK DOWN   ';
-    });
+        activeAlerts = alerts.sort((a, b) => {
+          const pA = a.properties || {};
+          const pB = b.properties || {};
+          const sevDiff = severityRank(pB.severity) - severityRank(pA.severity);
+          if (sevDiff !== 0) return sevDiff;
+          const timeA = new Date(pA.effective || pA.sent || 0).getTime();
+          const timeB = new Date(pB.effective || pB.sent || 0).getTime();
+          return timeB - timeA;
+        });
+
+        tickerText = buildTickerMessages(activeAlerts).join(tickerSpacer) + tickerSpacer;
+        tickerOffset = 0;
+
+        if (logBox) logBox.log(`ALERT FEED OK: ${activeAlerts.length} ACTIVE FL ALERTS`);
+      },
+      (err) => {
+        tickerText = 'ALERT FEED ERROR • RETRYING • NWS LINK DOWN ';
+        if (logBox) logBox.log(`ALERT FEED ERROR: ${err.message}`);
+      }
+    );
   }
 
   function renderHeader() {
     const count = activeAlerts.length;
-    let topSeverity = count > 0 ? (activeAlerts[0].properties.severity || 'Unknown') : 'Calm';
+    const topSeverity = count > 0 ? (activeAlerts[0].properties.severity || 'Unknown') : 'Calm';
+
     let badgeColor = 'black';
     let badgeBg = 'green';
 
@@ -136,47 +151,49 @@ function createAlerts(grid, screen, logBox) {
     }
 
     const badgeText = count > 0 ? `${String(count).padStart(2, '0')} ACTIVE` : '00 CLEAR';
-    headerBox.setContent(`{white-fg}FLORIDA{/} {cyan-fg}ALERT GRID{/} {${badgeBg}-bg}{${badgeColor}-fg} ${badgeText} {/}`);
+    headerBox.setContent(
+      `{white-fg}FLORIDA{/} {cyan-fg}ALERT GRID{/} {${badgeBg}-bg}{${badgeColor}-fg} ${badgeText} {/}`
+    );
   }
 
   function renderDossier() {
     if (!activeAlerts.length) {
-      dossierBox.setContent('\n\n{center}{gray-fg}NO ACTIVE THREATS DETECTED{/}\n{darkgray-fg}AWAITING NWS TELEMETRY...{/}{/center}');
+      dossierBox.setContent(
+        '\n\n{center}{gray-fg}NO ACTIVE FLORIDA ALERTS{/}\n{green-fg}NWS ONLINE - FEED OK{/}{/center}'
+      );
       return;
     }
 
     const now = Date.now();
-    let out = [];
-
-    // Show up to top 3 alerts
+    const out = [];
     const displayCount = Math.min(3, activeAlerts.length);
+
     for (let i = 0; i < displayCount; i++) {
-      const p = activeAlerts[i].properties;
+      const p = activeAlerts[i].properties || {};
       const color = severityColor(p.severity);
-      
+
       const onset = new Date(p.onset || p.effective || p.sent || now).getTime();
       const expires = new Date(p.expires || p.ends || now + 3600000).getTime();
-      
+
       const totalLifespan = expires - onset;
       const elapsed = now - onset;
       let pct = totalLifespan > 0 ? elapsed / totalLifespan : 1;
-      pct = Math.max(0, Math.min(1, pct)); // Clamp between 0 and 1
+      pct = Math.max(0, Math.min(1, pct));
 
       const timeLeft = Math.max(0, expires - now);
-      
-      // Build progress bar mathematically
+
       const barWidth = 16;
       const filled = Math.floor(pct * barWidth);
       const empty = barWidth - filled;
       const bar = '█'.repeat(filled) + '░'.repeat(empty);
 
-      // Clean up the zones list (it can be huge)
       let zones = String(p.areaDesc || 'Unknown Area');
       if (zones.length > 45) zones = zones.substring(0, 42) + '...';
 
       let block = `{${color}-fg}[${(p.severity || 'UNK').toUpperCase()}] ${(p.event || 'ALERT').toUpperCase()}{/}\n`;
       block += `{gray-fg}ZONES:{/} ${zones}\n`;
       block += `{gray-fg}TIMER:{/} {cyan-fg}[${bar}]{/} {white-fg}${formatTimeLeft(timeLeft)}{/}`;
+
       out.push(block);
     }
 
@@ -184,14 +201,14 @@ function createAlerts(grid, screen, logBox) {
   }
 
   function renderTicker() {
-    const width = Math.max(10, tickerBox.width - 2 || 20);
+    const width = Math.max(10, (tickerBox.width || 20) - 2);
     const longText = tickerText + tickerText;
     tickerBox.setContent(longText.slice(tickerOffset, tickerOffset + width));
   }
 
   function renderAll() {
     pulseTick += 1;
-    blinkOn = pulseTick % 8 < 4; // Global 1/2 second blink rate
+    blinkOn = pulseTick % 8 < 4;
 
     renderHeader();
     renderDossier();
@@ -205,7 +222,7 @@ function createAlerts(grid, screen, logBox) {
 
   updateAlertData();
   setInterval(updateAlertData, ALERT_REFRESH_MS);
-  setInterval(renderAll, 120); // Fast enough for smooth scrolling
+  setInterval(renderAll, 120);
 
   return alertBox;
 }
