@@ -5,7 +5,6 @@
 
 # Dependencies (rebuilds automatically)
 node_modules/
-package-lock.json
 
 # macOS junk
 .DS_Store
