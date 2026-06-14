@@ -22,13 +22,13 @@ A single-screen macOS terminal dashboard on `blessed` + `blessed-contrib`, laid 
 | Clocks / sun cycle | `ui/clockModule.js` | top row | local + open-meteo (sun times) |
 | Florida heat map | `ui/floridaMap.js` | `2,0,6,4` | open-meteo (per city) |
 | Local telemetry | `ui/floridaMap.js` | `2,8,3,4` | open-meteo |
-| Aux / avatar | `ui/avatarTranscriptModule.js` (+ `avatarAnimationModule.js`) | `2,4,6,4` | signal core (live data) + voice module |
+| Aux / live sky + transcript | `ui/avatarTranscriptModule.js` (+ `weatherSceneModule.js`) | `2,4,6,4` | LIVE SKY weather scene (left) + voice transcript (right) |
 | Airspace radar | `ui/radarModule.js` | `5,8,3,4` | OpenSky (anonymous) |
 | Seismic map + events | `ui/seismicModule.js` | `8,3,3,5` | USGS GeoJSON |
 | Florida alert siren | `ui/alertsModule.js` | `8,9,3,3` | NWS `api.weather.gov` |
 | Broadcast network | `ui/weatherVoiceModule.js` (+ `weatherNarrative.js`, `newscastNarrative.js`) | no cell | open-meteo + signal core + macOS `say` |
 
-The avatar is **already a composition, not two rival files**: `avatarTranscriptModule` creates `avatarAnimationModule` internally and exposes the interface the voice module drives (`beginSegment`, `setSpeechActive`, `typeTextSynced`, `finishTypingNow`, `clearTranscriptForNewSession`, `abortTyping`, `endBroadcast`).
+The aux pane is a **composition**: `avatarTranscriptModule` creates the LIVE SKY weather scene (`weatherSceneModule.js`) on the left and the voice transcript on the right, and exposes the interface the voice module drives (`beginSegment`, `setSpeechActive`, `typeTextSynced`, `finishTypingNow`, `clearTranscriptForNewSession`, `abortTyping`, `endBroadcast`). The scene runs autonomously off the `weather` signal; the broadcast verbs don't change it.
 
 ### Stable / works today
 Startup sound, auto-play radio, all live data feeds, the full **broadcast network** (`B` weather / `I` news / `K` market / `T` total — see §2), and clean exit (`q`/`Esc`/`Ctrl-C`, which also kills VLC).
@@ -61,7 +61,7 @@ Done 2026-06-14:
 ### Full-screen + living avatar (added 2026-06-14)
 
 - **Full-screen target 271×75** — `app.js` now forces `\x1b[8;75;271t` (was 200×56) for a set-and-forget full-screen console; the min-size overlay threshold moved to 200×54. The 12×12 grid is fractional so panels scale up automatically; per-panel content centering on the larger canvas is a future polish item (needs eyes on the screen).
-- **SIGNAL CORE avatar — visualizer engine + talking heads** ([ui/brailleCanvas.js](ui/brailleCanvas.js), [ui/avatarVisualizers.js](ui/avatarVisualizers.js), [ui/avatarAnimationModule.js](ui/avatarAnimationModule.js)). A pixel→braille canvas + a library of real visualizers: idle modes `TORUS`/`ORBIT`/`HELIX`/`WARP`/`SWARM` cycled live by number keys 1-5, and a parametric per-anchor **talking head** (blinks, glances, mouth moves to a speech envelope; Lee has shades, Walter a mustache, etc.). Scaled to the box. Data link is intentionally subtle — live wind/CAPE drive an idle-motion "energy", no readout. Build braille by rendering `toBraille()` to stdout and looking at it. _(Replaced an earlier data-mapped flow-field that read as generic AI slop — the lesson: pick a genuinely striking visual and verify it by eye, don't bolt data onto the lamest base.)_
+- **LIVE SKY weather scene** ([ui/brailleCanvas.js](ui/brailleCanvas.js), [ui/weatherSceneModule.js](ui/weatherSceneModule.js)) — **replaced the talking-avatar + idle-visualizer experiment** (deleted `avatarAnimationModule.js` + `avatarVisualizers.js`), which "wasn't hitting." Now one always-on braille animation that morphs to the live weather + day/night via a logic tree on the WMO `weather_code`: sun/rays by day, crescent moon + stars by night, drifting clouds, wind-tilted rain, lightning + flash for storms, snow, fog, and a calibrating scan before the first data. Bounded particle counts + ~8 fps so it never bogs the dashboard; null-safe; caption names the condition + temp. No keys — fully autonomous. Build/verify braille by rendering each scene to stdout and looking at it. _(Lesson reinforced across many avatar attempts: pick a genuinely striking, simple visual and verify it by eye.)_
 - **Density pass + rate-limit fix (from a full-screen screenshot).** Fixed the HTTP 429 storm on the FL heat map (23 cities × ~15 hourly vars blew open-meteo's variable-billed daily quota → cities went dark): all-city dots now use a cheap `current=temperature_2m`, only Clermont pulls the rich hourly payload for LOCAL TELEMETRY (~95% less cost). Fixed `VIS` units (meters→miles, was mislabeled FT). Market shows all 6 assets at once (was paging 3). Avatar face enlarged to fill its box.
 - **Density pass — filling the dead space at 271×75:**
   - **FL THEATER** subdivided into `[ braille map | live STATEWIDE temp board (23 cities, hottest→coldest, color-coded) | legend ]` — pattern: tag-aware-padded columns in one box, not re-gridding.
