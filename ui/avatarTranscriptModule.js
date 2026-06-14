@@ -188,6 +188,15 @@ function createAvatarTranscriptModule(parentBox, screen) {
     screen.render();
   }
 
+  // Subtle audio-mute marker in the transcript label, toggled from the voice
+  // module when the operator mutes a live brief with [B].
+  function setMuted(state) {
+    transcriptBox.setLabel(
+      state ? ' LIVE TRANSCRIPT {red-fg}[MUTED]{/} ' : ' LIVE TRANSCRIPT '
+    );
+    screen.render();
+  }
+
   return {
     setSpeaker: avatar.setSpeaker,
     setTalking: avatar.setTalking,
@@ -198,7 +207,8 @@ function createAvatarTranscriptModule(parentBox, screen) {
     finishTypingNow,
     endBroadcast,
     abortTyping,
-    resetToIdle
+    resetToIdle,
+    setMuted
   };
 }
 

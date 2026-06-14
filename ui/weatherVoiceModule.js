@@ -35,6 +35,11 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
   let isSpeaking = false;
   let isAlertSoundPlaying = false;
 
+  // Persistent on/off toggle for spoken audio, flipped with [B] (see the key
+  // handler). When muted, `say`/`afplay` is suppressed and the brief flows
+  // silently (the transcript keeps typing). Survives across briefs until toggled.
+  let isMuted = false;
+
   // Track the currently-running `say`/`afplay` child so it can be killed on
   // exit — otherwise a mid-sentence brief keeps talking after the app quits.
   let activeChild = null;
@@ -337,25 +342,79 @@ This concludes the coastal forecast for ${areaName}.
     );
   }
 
+  // The segment currently being played, so unmuting can re-speak it from the
+  // top (say can't resume a sentence mid-word). Bumped each speakCommand call;
+  // a stale `say` close whose generation no longer matches is ignored.
+  let currentSegment = null;
+  let speakGen = 0;
+
+  // Hold for `ms` without producing audio, then advance the brief. Used when a
+  // segment is muted so the transcript animation stays roughly in sync. Exposes
+  // a killable handle on activeChild so stop()/exit/unmute can cancel it.
+  function holdSilently(ms, done) {
+    const timer = setTimeout(() => {
+      if (activeChild && activeChild._silentTimer === timer) activeChild = null;
+      done(null);
+    }, ms);
+    activeChild = { _silentTimer: timer, kill: () => clearTimeout(timer) };
+  }
+
   function speakCommand(voice, rate, text, done) {
+    currentSegment = { voice, rate, text, done };
+    const myGen = ++speakGen;
+
+    // Already muted before this segment started — skip `say` entirely.
+    if (isMuted) {
+      holdSilently(estimateSpeechDurationMs(text, rate), done);
+      return;
+    }
+
+    const startedAt = Date.now();
     const child = spawn('say', ['-v', voice, '-r', String(rate), text], {
       stdio: 'ignore'
     });
     activeChild = child;
 
     child.on('error', (error) => {
+      if (myGen !== speakGen) return;
       if (activeChild === child) activeChild = null;
       done(error);
     });
 
     child.on('close', (code) => {
+      // Superseded by an unmute/restart of this same segment — that newer call
+      // owns the continuation now, so this stale close does nothing.
+      if (myGen !== speakGen) return;
       if (activeChild === child) activeChild = null;
+
+      // Muted mid-sentence: we killed `say` on purpose. Don't treat it as an
+      // error — finish out this segment silently so the brief keeps flowing.
+      if (child._mutedKill) {
+        const elapsed = Date.now() - startedAt;
+        const remaining = Math.max(estimateSpeechDurationMs(text, rate) - elapsed, 0);
+        holdSilently(remaining, done);
+        return;
+      }
+
       if (code !== 0) {
         done(new Error('say exited with code ' + code));
         return;
       }
       done(null);
     });
+  }
+
+  // Re-speak the segment that's playing right now, from the top, with audio.
+  // Used when the operator unmutes mid-brief so sound returns immediately
+  // instead of waiting out the rest of a silent segment.
+  function resumeCurrentSegment() {
+    if (!currentSegment) return;
+    if (activeChild && typeof activeChild.kill === 'function') {
+      try { activeChild.kill(); } catch (_) {}
+    }
+    activeChild = null;
+    const seg = currentSegment;
+    speakCommand(seg.voice, seg.rate, seg.text, seg.done);
   }
 
   function playAlertSound(done) {
@@ -373,6 +432,35 @@ This concludes the coastal forecast for ${areaName}.
       if (activeChild === child) activeChild = null;
       done(null);
     });
+  }
+
+  function setMuteIndicator(state) {
+    if (avatarTranscript && typeof avatarTranscript.setMuted === 'function') {
+      avatarTranscript.setMuted(state);
+    }
+  }
+
+  // [B] flips spoken audio on/off mid-brief.
+  function toggleMute() {
+    isMuted = !isMuted;
+    setMuteIndicator(isMuted);
+    if (logBox) {
+      logBox.log(isMuted ? 'VOICE WX: BRIEF AUDIO MUTED.' : 'VOICE WX: BRIEF AUDIO UNMUTED.');
+    }
+
+    if (isMuted) {
+      // Silence the currently-playing child. Skip silent holds (nothing to cut)
+      // and tag real `say` children so their close handler keeps the brief
+      // flowing silently rather than erroring.
+      if (activeChild && !activeChild._silentTimer && typeof activeChild.kill === 'function') {
+        activeChild._mutedKill = true;
+        try { activeChild.kill(); } catch (_) {}
+      }
+    } else if (isSpeaking) {
+      // Unmuting during a brief: bring sound back right away by re-speaking the
+      // current segment instead of waiting out its remaining silent hold.
+      resumeCurrentSegment();
+    }
   }
 
   // Kill any in-flight speech/alert audio. Called by app.js on exit so the
@@ -507,7 +595,13 @@ This concludes the coastal forecast for ${areaName}.
   }
 
   screen.key(['b', 'B'], () => {
-    speakLatestBrief();
+    // First press starts the brief; a press while it's running mutes/unmutes
+    // the audio without stopping the on-screen transcript.
+    if (isSpeaking || isAlertSoundPlaying) {
+      toggleMute();
+    } else {
+      speakLatestBrief();
+    }
   });
 
   refreshAllWeather();
