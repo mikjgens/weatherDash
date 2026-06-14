@@ -79,10 +79,12 @@ for sound and speech.
   ```bash
   brew install --cask vlc
   ```
-- A terminal window sized around **271 × 75** characters — it's built to run
-  **full-screen and set-and-forget** on a big display. If it's too small, the
-  dashboard shows a friendly "enlarge your window" message instead of looking
-  broken.
+- A roomy terminal — it's built to run **full-screen and set-and-forget** on a
+  big display. It targets **271 × 75** characters but adapts its panels to
+  whatever size your terminal actually is (full-screen on a laptop or mirrored to
+  a TV is typically smaller, e.g. ~213 × 66, and that's fine). If the window is
+  too small (below ~200 × 54) it shows a friendly "enlarge your window" message
+  instead of looking broken.
 
 ## Running it
 

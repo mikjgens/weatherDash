@@ -217,8 +217,12 @@ function createAlerts(grid, screen, logBox) {
       const empty = barWidth - filled;
       const bar = '█'.repeat(filled) + '░'.repeat(empty);
 
+      // Truncate to the panel's real width (minus the "ZONES: " prefix) so the
+      // line fits on one row instead of wrapping — the old fixed 45 overflowed the
+      // ~47-col panel at the real 213-col terminal.
+      const zoneMax = Math.max(20, (dossierBox.width - 2) - 'ZONES: '.length - 1);
       let zones = String(p.areaDesc || 'Unknown Area');
-      if (zones.length > 45) zones = zones.substring(0, 42) + '...';
+      if (zones.length > zoneMax) zones = zones.substring(0, zoneMax - 3) + '...';
 
       let block = `{${color}-fg}[${(p.severity || 'UNK').toUpperCase()}] ${(p.event || 'ALERT').toUpperCase()}{/}\n`;
       block += `{gray-fg}ZONES:{/} ${zones}\n`;

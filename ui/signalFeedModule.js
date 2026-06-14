@@ -29,6 +29,19 @@ function createSignalFeed(grid, screen) {
     return String(p).replace(/^[\d\s.km]+of\s+/i, '').toUpperCase().slice(0, 22);
   }
 
+  // Tag-aware truncate to a max VISIBLE width, keeping {color-fg}…{/} markup
+  // intact and balanced so a clipped line never bleeds colour into the next.
+  function clipVis(s, w) {
+    const vis = s.replace(/\{[^{}]*\}/g, '').length;
+    if (vis <= w) return s;
+    let out = '', seen = 0, i = 0;
+    while (i < s.length && seen < w) {
+      if (s[i] === '{') { const e = s.indexOf('}', i); out += s.slice(i, e + 1); i = e + 1; }
+      else { out += s[i]; seen++; i++; }
+    }
+    return out + '{/}';
+  }
+
   function render() {
     const sig = store.getSignals();
     const lines = [];
@@ -87,7 +100,12 @@ function createSignalFeed(grid, screen) {
       lines.push('{gray-fg}RADAR    AWAITING OPENSKY SWEEP...{/}');
     }
 
-    feedBox.setContent(lines.join('\n'));
+    // Clip each line to the panel's real inner width (tag-aware) so a long tail —
+    // e.g. the radar LEAD's country + altitude — drops off cleanly instead of
+    // wrapping into the next signal's row. The panel is only one grid row tall, so
+    // any wrap would push a line off the bottom; the most important info leads.
+    const inner = (feedBox.width || 90) - 2;
+    feedBox.setContent(lines.map(l => clipVis(l, inner)).join('\n'));
     screen.render();
   }
 

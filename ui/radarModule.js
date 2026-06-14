@@ -219,16 +219,33 @@ function createRadar(grid, screen, logBox) {
     }).join('\n'));
   }
 
+  function visLen(s) { return s.replace(/\{[^{}]*\}/g, '').length; }
   // Tag-aware pad to a fixed VISIBLE width (ignores {color-fg}…{/} markup).
   function padVis(s, w) {
-    const vis = s.replace(/\{[^{}]*\}/g, '').length;
-    return s + ' '.repeat(Math.max(0, w - vis));
+    return s + ' '.repeat(Math.max(0, w - visLen(s)));
   }
-  // Lay cells out two per row so all 13 fields fit the shorter box.
+  // Tag-aware truncate to a max VISIBLE width, keeping markup intact.
+  function clipVis(s, w) {
+    if (visLen(s) <= w) return s;
+    let out = '', vis = 0, i = 0;
+    while (i < s.length && vis < w) {
+      if (s[i] === '{') { const e = s.indexOf('}', i); out += s.slice(i, e + 1); i = e + 1; }
+      else { out += s[i]; vis++; i++; }
+    }
+    return out + '{/}';
+  }
+  // Lay cells out two per row so all 13 fields fit the box. The column width is
+  // derived from the box's REAL inner width (was a fixed 27, which overflowed once
+  // the panel ran narrow at 213 cols — "ORIGIN: UNITED STATES" ran past the edge).
+  // Each cell is clipped to the half-width so the pair can never exceed the box.
   function pairUp(cells) {
+    const inner = (detailBox.width || 56) - 2;
+    const half = Math.max(12, Math.floor(inner / 2));
     const rows = [];
     for (let i = 0; i < cells.length; i += 2) {
-      rows.push(padVis(cells[i], 27) + (cells[i + 1] || ''));
+      const left = padVis(clipVis(cells[i], half - 1), half);
+      const right = cells[i + 1] ? clipVis(cells[i + 1], inner - half) : '';
+      rows.push(left + right);
     }
     return rows.join('\n');
   }
@@ -268,17 +285,28 @@ function createRadar(grid, screen, logBox) {
     const descCount   = activeFlights.filter(f => f.vertical && f.vertical.text && f.vertical.text.startsWith('DESC')).length;
     const countries = [...new Set(activeFlights.map(f => f.country && f.country.text).filter(Boolean))];
 
-    // Single-row strip (box is 1 inner row, ~85 wide). The old line appended a
-    // full ORIGIN country LIST that ran ~95 chars and overflowed/clipped — show
-    // the distinct-country COUNT instead (per-plane origin is in the card above).
-    fleetStatsBox.setContent(
-      `{cyan-fg}AVG ALT{/} {yellow-fg}${avgAlt.toLocaleString()}ft{/}  ` +
-      `{cyan-fg}MAX{/} {yellow-fg}${maxAlt.toLocaleString()}ft{/}  ` +
-      `{cyan-fg}AVG SPD{/} {yellow-fg}${avgSpd}mph{/}  ` +
-      `{cyan-fg}MAX{/} {yellow-fg}${maxSpd}mph{/}  ` +
-      `{green-fg}↑${climbCount}{/} {red-fg}↓${descCount}{/} {gray-fg}GND:${groundCount}{/}` +
-      `  {magenta-fg}ORIG:${countries.length}{/}`
-    );
+    // Single-row strip. Avg/max are folded into one "avg/max" pair per metric and
+    // the fields are PACKED to the box's real inner width — lowest-priority field
+    // (ORIG, then GND) drops first if the panel is narrow. This is what keeps it
+    // from clipping at the real 213-col terminal (box inner ~64) where the fixed
+    // line ran ~67 and lost ORIG off the right edge. ASCII CLB/DSC (not ↑/↓, which
+    // render a cell wide on some terminals) keeps the widths deterministic.
+    const fsInner = (fleetStatsBox.width || 85) - 2;
+    const fsTokens = [
+      { s: `{cyan-fg}ALT{/} {yellow-fg}${avgAlt.toLocaleString()}/${maxAlt.toLocaleString()}ft{/}`, w: ('ALT ' + avgAlt.toLocaleString() + '/' + maxAlt.toLocaleString() + 'ft').length },
+      { s: `{cyan-fg}SPD{/} {yellow-fg}${avgSpd}/${maxSpd}mph{/}`, w: ('SPD ' + avgSpd + '/' + maxSpd + 'mph').length },
+      { s: `{green-fg}CLB ${climbCount}{/}`, w: ('CLB ' + climbCount).length },
+      { s: `{red-fg}DSC ${descCount}{/}`, w: ('DSC ' + descCount).length },
+      { s: `{gray-fg}GND ${groundCount}{/}`, w: ('GND ' + groundCount).length },
+      { s: `{magenta-fg}ORIG ${countries.length}{/}`, w: ('ORIG ' + countries.length).length }
+    ];
+    let fsLine = '', fsW = 0;
+    for (const t of fsTokens) {
+      const add = (fsW ? 2 : 0) + t.w;
+      if (fsW && fsW + add > fsInner) break;   // drop the rest rather than clip
+      fsLine += (fsW ? '  ' : '') + t.s; fsW += add;
+    }
+    fleetStatsBox.setContent(fsLine);
   }
 
   function updateAnimationState() {

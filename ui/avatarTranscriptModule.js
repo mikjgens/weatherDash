@@ -25,8 +25,12 @@ function createAvatarTranscriptModule(parentBox, screen) {
   const transcriptBox = blessed.box({
     parent: shellBox,
     top: 0,
-    left: '34%',
-    width: '66%',
+    // Overlap the sky pane's right border by one column so dockBorders MERGES the
+    // two into a single clean seam. With a plain `left:'34%'` the two borders land
+    // on adjacent columns and render as a doubled `││` divider (the "broken pipe"
+    // between SKY and TRANSCRIPT); the -1 / +1 offsets make them coincide.
+    left: '34%-1',
+    width: '66%+1',
     height: '100%',
     tags: true,
     border: { type: 'line' },
