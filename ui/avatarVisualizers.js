@@ -170,7 +170,7 @@ function makeFace() {
       const st = FACE_STYLE[character] || FACE_STYLE.alex;
       const PW = cv.pw, PH = cv.ph;
       const cx = PW / 2 + (st.jitter && (frame % 7 === 0) ? (Math.random() * 4 - 2) : 0);
-      const cy = PH * 0.46, rx = PW * 0.34, ry = PH * 0.32;
+      const cy = PH * 0.45, rx = PW * 0.42, ry = PH * 0.40;
       cv.clear();
 
       cv.strokeEllipse(cx, cy, rx, ry, 0.9, 2); // head
