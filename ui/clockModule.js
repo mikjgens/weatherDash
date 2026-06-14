@@ -114,6 +114,23 @@ function createClocks(grid, screen) {
 
     screen.render();
   }, 1000);
+
+  // The LCD widget sizes its drawing canvas once, when it attaches to the
+  // screen, and never again — so after a terminal resize the digits stay
+  // locked to the old geometry. Rebuild it on resize: null the cached
+  // segment renderer, re-emit "attach" (which recreates the canvas at the
+  // new size, then a fresh SixteenSegment), and repaint.
+  let lcdResizeTimer = null;
+  screen.on('resize', () => {
+    clearTimeout(lcdResizeTimer);
+    lcdResizeTimer = setTimeout(() => {
+      try {
+        clockLCD.segment16 = null;
+        clockLCD.emit('attach');
+      } catch (_) { /* too small to render this frame — next tick recovers */ }
+      screen.render();
+    }, 120);
+  });
 }
 
 // Export both the builder function AND the shared state object
