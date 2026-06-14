@@ -56,7 +56,7 @@ function createAlerts(grid, screen, logBox) {
       url,
       {
         headers: {
-          'User-Agent': 'PermaDashboard ([email protected])',
+          'User-Agent': 'WeatherDashboard ([email protected])',
           'Accept': 'application/geo+json'
         }
       },

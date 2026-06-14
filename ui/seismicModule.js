@@ -142,7 +142,7 @@ function createSeismic(grid, screen, logBox) {
 
   function fetchQuakes() {
     https.get(USGS_URL, {
-      headers: { 'User-Agent': 'PERMA Tactical Dashboard' }
+      headers: { 'User-Agent': 'Weather Tactical Dashboard' }
     }, (res) => {
       let data = '';
 

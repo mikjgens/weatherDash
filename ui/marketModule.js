@@ -69,7 +69,7 @@ function createMarket(grid, screen, logBox) {
   }
 
   function fetchPrices() {
-    https.get(PRICES_URL, { headers: { 'User-Agent': 'PERMA Tactical Dashboard' } }, (res) => {
+    https.get(PRICES_URL, { headers: { 'User-Agent': 'Weather Tactical Dashboard' } }, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
