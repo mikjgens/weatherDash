@@ -143,7 +143,7 @@ function createSeismic(grid, screen, logBox) {
   }
 
   function fetchQuakes() {
-    https.get(USGS_URL, {
+    const req = https.get(USGS_URL, {
       headers: { 'User-Agent': 'Weather Tactical Dashboard' }
     }, (res) => {
       let data = '';
@@ -184,10 +184,13 @@ function createSeismic(grid, screen, logBox) {
           if (logBox) logBox.log('SEISMIC ERROR: FAILED TO PARSE USGS DATA.');
         }
       });
-    }).on('error', (err) => {
+    });
+
+    req.on('error', (err) => {
       tickerText = 'SEISMIC NETWORK ERROR';
       if (logBox) logBox.log('SEISMIC ERROR: ' + err.message);
     });
+    req.setTimeout(8000, () => req.destroy());
   }
 
   function renderMap() {

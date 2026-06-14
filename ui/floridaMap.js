@@ -212,9 +212,13 @@ function createFloridaMap(grid, screen, logBox) {
         `&current_weather=true` +
         `&hourly=relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation,evapotranspiration` +
         `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min` +
+        // Only hourly[...][0] and daily[0] are ever read, so limit to a single
+        // day instead of open-meteo's default 7 — same values, ~85% less payload
+        // across all 23 city requests.
+        `&forecast_days=1` +
         `&timezone=America%2FNew_York&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`;
 
-      https.get(url, (res) => {
+      const req = https.get(url, (res) => {
         let data = '';
 
         res.on('data', chunk => {
@@ -277,9 +281,12 @@ function createFloridaMap(grid, screen, logBox) {
             if (logBox) logBox.log('MAP ERROR: FAILED TO PARSE WEATHER DATA');
           }
         });
-      }).on('error', () => {
+      });
+
+      req.on('error', () => {
         if (logBox) logBox.log(`MAP ERROR: WEATHER FETCH FAILED FOR ${city.name.toUpperCase()}`);
       });
+      req.setTimeout(8000, () => req.destroy());
     });
   }
 

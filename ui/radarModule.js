@@ -110,11 +110,40 @@ function createRadar(grid, screen, logBox) {
     };
   }
 
+  // OpenSky's anonymous API has a small daily credit budget, so we DON'T poll on
+  // a fixed fast timer — the old 30s interval (~2880 calls/day) blew the ~400/day
+  // anonymous budget within hours and then silently rate-limited. Instead each
+  // sweep schedules the next one, backing off exponentially on 429/error and
+  // snapping back to RADAR_BASE_MS on success. (Wiring OpenSky credentials would
+  // raise the budget and allow a faster base rate.)
+  const RADAR_BASE_MS = 60 * 1000;
+  const RADAR_MAX_MS = 5 * 60 * 1000;
+  const RADAR_TIMEOUT_MS = 8 * 1000;
+  let scanDelayMs = RADAR_BASE_MS;
+
+  function scheduleNextScan(success) {
+    scanDelayMs = success ? RADAR_BASE_MS : Math.min(scanDelayMs * 2, RADAR_MAX_MS);
+    setTimeout(fetchAirspace, scanDelayMs);
+  }
+
   function fetchAirspace() {
     if (logBox) logBox.log('RADAR: SWEEPING PUBLIC AIRSPACE...');
     const url = `https://opensky-network.org/api/states/all?lamin=${FL_MIN_LAT}&lomin=${FL_MIN_LON}&lamax=${FL_MAX_LAT}&lomax=${FL_MAX_LON}`;
 
-    https.get(url, { headers: { 'User-Agent': 'Node-Radar-App' } }, (res) => {
+    let settled = false;
+    const finish = (success) => {
+      if (settled) return;
+      settled = true;
+      scheduleNextScan(success);
+    };
+
+    const req = https.get(url, { headers: { 'User-Agent': 'Node-Radar-App' } }, (res) => {
+      if (res.statusCode === 429 || res.statusCode === 503) {
+        res.resume(); // drain the body so the socket is freed
+        if (logBox) logBox.log(`RADAR: RATE LIMITED (${res.statusCode}) - BACKING OFF`);
+        finish(false);
+        return;
+      }
       let data = '';
       res.on('data', (chunk) => data += chunk);
       res.on('end', () => {
@@ -122,13 +151,20 @@ function createRadar(grid, screen, logBox) {
           const parsed = JSON.parse(data);
           activeFlights = (parsed.states || []).map(buildFlightRecord).sort((a, b) => b.altitudeNum - a.altitudeNum);
           if (logBox) logBox.log(`RADAR: ${activeFlights.length} TRACKS FOUND (PUBLIC)`);
+          finish(true);
         } catch (e) {
           if (logBox) logBox.log('RADAR ERROR: RATE LIMIT OR PARSE FAILURE');
+          finish(false);
         }
       });
-    }).on('error', (err) => {
-        if (logBox) logBox.log('RADAR: NETWORK ERROR');
     });
+
+    req.on('error', () => {
+      if (logBox) logBox.log('RADAR: NETWORK ERROR');
+      finish(false);
+    });
+
+    req.setTimeout(RADAR_TIMEOUT_MS, () => req.destroy());
   }
 
   function renderHeader() {
@@ -167,8 +203,7 @@ function createRadar(grid, screen, logBox) {
     else if (phase === 'transition') { if (++transitionTick >= 18) { currentFlightIndex = (currentFlightIndex + 1) % activeFlights.length; transitionTick = 0; phase = 'reveal'; } }
   }
 
-  fetchAirspace();
-  setInterval(fetchAirspace, 30000); // 30 seconds for public tier
+  fetchAirspace(); // self-schedules subsequent sweeps with adaptive backoff
   setInterval(() => { try { updateAnimationState(); renderHeader(); renderRoster(); renderDetailCard(); screen.render(); } catch (_) {} }, 40);
   return airspaceBox;
 }

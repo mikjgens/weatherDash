@@ -234,7 +234,7 @@ This concludes the coastal forecast for ${areaName}.
   }
 
   function fetchJson(url, onSuccess, onError) {
-    https.get(url, (res) => {
+    const req = https.get(url, (res) => {
       let data = '';
 
       res.on('data', (chunk) => {
@@ -249,9 +249,12 @@ This concludes the coastal forecast for ${areaName}.
           onError(err);
         }
       });
-    }).on('error', (err) => {
+    });
+
+    req.on('error', (err) => {
       onError(err);
     });
+    req.setTimeout(8000, () => req.destroy());
   }
 
   function refreshAllWeather() {

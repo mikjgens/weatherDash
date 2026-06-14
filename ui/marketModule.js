@@ -69,7 +69,7 @@ function createMarket(grid, screen, logBox) {
   }
 
   function fetchPrices() {
-    https.get(PRICES_URL, { headers: { 'User-Agent': 'Weather Tactical Dashboard' } }, (res) => {
+    const req = https.get(PRICES_URL, { headers: { 'User-Agent': 'Weather Tactical Dashboard' } }, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
@@ -92,13 +92,16 @@ function createMarket(grid, screen, logBox) {
           if (logBox) logBox.log('MARKET ERROR: DATA PARSE FAILED');
         }
       });
-    }).on('error', () => {
+    });
+
+    req.on('error', () => {
       if (logBox) logBox.log('MARKET ERROR: NETWORK FEED DOWN');
     });
+    req.setTimeout(8000, () => req.destroy());
   }
 
   function fetchNews() {
-    https.get(NEWS_URL, (res) => {
+    const req = https.get(NEWS_URL, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
@@ -114,9 +117,12 @@ function createMarket(grid, screen, logBox) {
           if (logBox) logBox.log('INTEL ERROR: NEWS PARSE FAILED');
         }
       });
-    }).on('error', () => {
+    });
+
+    req.on('error', () => {
       if (logBox) logBox.log('INTEL ERROR: NEWS FEED DOWN');
     });
+    req.setTimeout(8000, () => req.destroy());
   }
 
   function renderMarket() {

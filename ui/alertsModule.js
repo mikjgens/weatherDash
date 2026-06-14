@@ -52,7 +52,7 @@ function createAlerts(grid, screen, logBox) {
   const tickerSpacer = ' • ';
 
   function fetchJson(url, onSuccess, onError) {
-    https.get(
+    const req = https.get(
       url,
       {
         headers: {
@@ -71,7 +71,10 @@ function createAlerts(grid, screen, logBox) {
           }
         });
       }
-    ).on('error', onError);
+    );
+
+    req.on('error', onError);
+    req.setTimeout(8000, () => req.destroy());
   }
 
   function severityRank(value) {
