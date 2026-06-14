@@ -203,104 +203,111 @@ function createFloridaMap(grid, screen, logBox) {
   // =======================================================
   // WEATHER API PULL
   // =======================================================
+  function compass(deg) {
+    if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return '--';
+    return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(Number(deg) / 22.5) % 16];
+  }
+  function dewComfort(dp) {
+    if (typeof dp !== 'number') return '';
+    if (dp < 55) return 'DRY';
+    if (dp < 60) return 'COMFY';
+    if (dp < 65) return 'STICKY';
+    if (dp < 70) return 'HUMID';
+    if (dp < 75) return 'OPPRESSIVE';
+    return 'TROPICAL';
+  }
+
+  // RATE-LIMIT FIX: open-meteo bills by variable-count, so the old code (23
+  // cities x ~15 hourly vars every 10 min) blew past the daily quota and the
+  // map went dark with HTTP 429s. Now: a CHEAP temperature-only sweep feeds all
+  // 23 city dots + the bottom ticker, and a single RICH payload for the Clermont
+  // home base drives the dense LOCAL TELEMETRY panel. ~95% less API cost.
   function fetchWeather() {
     if (logBox) logBox.log('FETCHING REGIONAL TELEMETRY SWEEP...');
 
     CITIES.forEach((city, index) => {
-      // Stagger the 23 requests (~90ms apart) rather than opening 23 sockets at
-      // once on every sweep — smooths the burst and is gentler on open-meteo.
       setTimeout(() => {
         const url =
           `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
-          `&current_weather=true` +
-          `&hourly=relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation,evapotranspiration` +
-          `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min` +
-          // Only the current hour + daily[0] are read, so limit to a single day
-          // instead of open-meteo's default 7 — ~85% less payload across 23 cities.
-          `&forecast_days=1` +
-          `&timezone=America%2FNew_York&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`;
-
+          `&current=temperature_2m&temperature_unit=fahrenheit&timezone=America%2FNew_York`;
         const req = https.get(url, (res) => {
           if (res.statusCode !== 200) {
-            res.resume(); // drain the body so the socket frees
+            res.resume();
             if (logBox) logBox.log(`MAP ERROR: ${city.name.toUpperCase()} HTTP ${res.statusCode}`);
             return;
           }
           let data = '';
-
-          res.on('data', chunk => {
-            data += chunk;
-          });
-
+          res.on('data', chunk => { data += chunk; });
           res.on('end', () => {
             try {
               const parsed = JSON.parse(data);
-
-              if (parsed.current_weather) {
-                CITIES[index].temp = Math.round(parsed.current_weather.temperature);
+              if (parsed.current && typeof parsed.current.temperature_2m === 'number') {
+                CITIES[index].temp = Math.round(parsed.current.temperature_2m);
+                drawFlorida();
               }
-
-              if (city.name === 'Clermont' && parsed.daily) {
-                sharedState.sunrise = parsed.daily.sunrise[0].slice(-5);
-                sharedState.sunset = parsed.daily.sunset[0].slice(-5);
-              }
-
-              if (parsed.hourly && parsed.daily && parsed.current_weather) {
-                const h = parsed.hourly;
-                const d = parsed.daily;
-                const cw = parsed.current_weather;
-                const cName = city.name.toUpperCase();
-
-                // Index the hourly arrays by the current local hour rather than
-                // [0] (midnight) so the readouts reflect conditions right now.
-                const hours = h.apparent_temperature || [];
-                const hourIdx = Math.min(new Date().getHours(), Math.max(0, hours.length - 1));
-
-                cityTelemetryBlocks[city.name] = [
-                  `SYS : ESTABLISHING SATELLITE UPLINK TO ${cName}...`,
-                  `LOC : [${city.lat}, ${city.lon}]`,
-                  `TMP : ${cw.temperature}F (FEELS ${h.apparent_temperature[hourIdx]}F)`,
-                  `EXT : HIGH ${d.temperature_2m_max[0]}F / LOW ${d.temperature_2m_min[0]}F`,
-                  `WND : ${cw.windspeed} MPH @ ${cw.winddirection} DEG`,
-                  `GST : ${h.wind_gusts_10m[hourIdx]} MPH`,
-                  `HUM : ${h.relative_humidity_2m[hourIdx]}%`,
-                  `DEW : ${h.dew_point_2m[hourIdx]}F`,
-                  `PRC : ${h.precipitation_probability[hourIdx]}%`,
-                  `CLD : ${h.cloud_cover[hourIdx]}%`,
-                  `VIS : ${h.visibility[hourIdx]} FT`,
-                  `PRS : ${h.surface_pressure[hourIdx]} / MSL ${h.pressure_msl[hourIdx]}`,
-                  `SOL : ${h.soil_temperature_0cm[hourIdx]}F`,
-                  `RAD : ${h.direct_radiation[hourIdx]} W/M2`,
-                  `UVX : ${h.uv_index[hourIdx]}`,
-                  `SYS : CLOSING ${cName} BROADCAST...`,
-                  '----------------------------------------------------'
-                ];
-
-                let compiledFeed = [];
-                CITIES.forEach(c => {
-                  if (cityTelemetryBlocks[c.name]) {
-                    compiledFeed.push(...cityTelemetryBlocks[c.name]);
-                  }
-                });
-
-                if (compiledFeed.length > 0) {
-                  telemetryData = compiledFeed;
-                }
-              }
-
-              drawFlorida();
-            } catch (e) {
-              if (logBox) logBox.log('MAP ERROR: FAILED TO PARSE WEATHER DATA');
-            }
+            } catch (e) { /* skip a bad city frame */ }
           });
         });
-
         req.on('error', () => {
           if (logBox) logBox.log(`MAP ERROR: WEATHER FETCH FAILED FOR ${city.name.toUpperCase()}`);
         });
         req.setTimeout(8000, () => req.destroy());
-      }, index * 90);
+      }, index * 120);
     });
+
+    fetchClermontTelemetry();
+  }
+
+  function fetchClermontTelemetry() {
+    const c = CITIES[0]; // Clermont — home base
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}` +
+      `&current_weather=true` +
+      `&hourly=relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation` +
+      `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min` +
+      `&forecast_days=1` +
+      `&timezone=America%2FNew_York&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`;
+
+    const req = https.get(url, (res) => {
+      if (res.statusCode !== 200) { res.resume(); if (logBox) logBox.log(`MAP ERROR: TELEMETRY HTTP ${res.statusCode}`); return; }
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.daily) {
+            sharedState.sunrise = parsed.daily.sunrise[0].slice(-5);
+            sharedState.sunset = parsed.daily.sunset[0].slice(-5);
+          }
+          if (parsed.hourly && parsed.daily && parsed.current_weather) {
+            const h = parsed.hourly, d = parsed.daily, cw = parsed.current_weather;
+            const hourIdx = Math.min(new Date().getHours(), Math.max(0, (h.apparent_temperature || []).length - 1));
+            const visMi = typeof h.visibility[hourIdx] === 'number' ? (h.visibility[hourIdx] / 1609.34).toFixed(1) : '--';
+            telemetryData = [
+              `SYS : SATELLITE UPLINK TO CLERMONT LOCKED`,
+              `LOC : [${c.lat}, ${c.lon}]`,
+              `TMP : ${cw.temperature}F  FEELS ${h.apparent_temperature[hourIdx]}F`,
+              `EXT : HIGH ${d.temperature_2m_max[0]}F / LOW ${d.temperature_2m_min[0]}F`,
+              `WND : ${cw.windspeed} MPH ${compass(cw.winddirection)} (${cw.winddirection}°)`,
+              `GST : ${h.wind_gusts_10m[hourIdx]} MPH`,
+              `HUM : ${h.relative_humidity_2m[hourIdx]}%`,
+              `DEW : ${h.dew_point_2m[hourIdx]}F  ${dewComfort(h.dew_point_2m[hourIdx])}`,
+              `PRC : ${h.precipitation_probability[hourIdx]}%`,
+              `CLD : ${h.cloud_cover[hourIdx]}%`,
+              `VIS : ${visMi} MI`,
+              `PRS : ${h.surface_pressure[hourIdx]} hPa / MSL ${h.pressure_msl[hourIdx]}`,
+              `SOL : ${h.soil_temperature_0cm[hourIdx]}F`,
+              `RAD : ${h.direct_radiation[hourIdx]} W/M2`,
+              `UVX : ${h.uv_index[hourIdx]}`,
+              `SUN : RISE ${sharedState.sunrise || '--'} / SET ${sharedState.sunset || '--'}`
+            ];
+          }
+          drawFlorida();
+        } catch (e) { if (logBox) logBox.log('MAP ERROR: FAILED TO PARSE TELEMETRY'); }
+      });
+    });
+    req.on('error', () => { if (logBox) logBox.log('MAP ERROR: TELEMETRY FETCH FAILED'); });
+    req.setTimeout(8000, () => req.destroy());
   }
 
   // =======================================================

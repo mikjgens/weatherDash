@@ -174,13 +174,12 @@ function createMarket(grid, screen, logBox) {
     let out = '{cyan-fg}ASSET  PRICE       24H     VOL      M.CAP    24H HI{/}\n';
     out += '{gray-fg}───────────────────────────────────────────────────────{/}\n';
 
-    // During a roll, we are transitioning from the OLD page to the NEW page
-    // so the characters displayed should look like the NEW page's data scrambling into place.
-    const displayPageIndex = (phase === 'rolling') ? ((pageIndex + 1) % 2) : pageIndex;
-    const startIndex = displayPageIndex * 3;
-    const pageItems = prices.slice(startIndex, startIndex + 3);
+    // Full-screen has room for the whole board — show all six assets at once
+    // (no more 3-at-a-time paging). The split-flap roll still shimmers them all
+    // on each refresh cycle.
+    const pageItems = prices.slice(0, 6);
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       const p = pageItems[i];
       if (!p) {
         out += '\n'; 
