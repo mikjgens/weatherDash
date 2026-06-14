@@ -117,48 +117,65 @@ function uvColor(uv) {
 // =========================================================
 // SECTION A — CLERMONT FORECAST HEADER
 // =========================================================
-function buildForecastHeader() {
+// Pack pre-rendered {s,w} field tokens into lines no wider than `innerWidth`
+// (visible chars), two spaces between tokens. Returns as many lines as the
+// fields need at this width — so the header is RESPONSIVE: it reflows from 2
+// lines on a wide panel to 3 on a narrow one instead of clipping. (The map below
+// fills whatever rows are left, so an extra header line just shortens the map.)
+function packHeader(tokens, innerWidth) {
+  const lines = [];
+  let cur = '', curW = 0;
+  for (const t of tokens) {
+    const add = (curW ? 2 : 1) + t.w;        // 2-space gap, or 1-space lead-in
+    if (curW && curW + add > innerWidth) { lines.push(cur); cur = ''; curW = 0; }
+    const gap = curW ? '  ' : ' ';
+    cur += gap + t.s; curW += (curW ? 2 : 1) + t.w;
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+
+function buildForecastHeader(innerWidth) {
   if (!clermontConditions) {
-    return [
-      '{gray-fg}CLERMONT FL — AWAITING TELEMETRY...{/}',
-      ''
-    ];
+    return ['{gray-fg}CLERMONT FL — AWAITING TELEMETRY...{/}', ''];
   }
   const c = clermontConditions;
-
-  // Line 1: ~66 visible chars
-  const line1 =
-    ` {yellow-fg}CLERMONT{/} {white-fg}${c.temp}°F{/}  ` +
-    `{gray-fg}FEELS{/} {white-fg}${c.feelsLike}°F{/}  ` +
-    `{gray-fg}WND{/} {cyan-fg}${c.wind}mph ${c.windDir}{/}  ` +
-    `{gray-fg}GST{/} {cyan-fg}${c.gust}mph{/}  ` +
-    `{gray-fg}UV{/} {${uvColor(c.uv)}-fg}${c.uv}{/}  ` +
-    `{gray-fg}RAIN{/} {blue-fg}${c.rain}%{/}`;
-
-  // Line 2: ~86 visible chars — dew comfort abbreviated to 5 chars so it fits
   const dewShort = String(c.dewComf).slice(0, 5);
-  const line2 =
-    ` {green-fg}HIGH{/} {white-fg}${c.high}°F{/} {gray-fg}/{/} {blue-fg}LOW ${c.low}°F{/}  ` +
-    `{gray-fg}HUM{/} {white-fg}${c.humidity}%{/}  ` +
-    `{gray-fg}DEW{/} {white-fg}${c.dew}°F ${dewShort}{/}  ` +
-    `{gray-fg}CLD{/} {white-fg}${c.cloud}%{/}  ` +
-    `{gray-fg}VIS{/} {white-fg}${c.vis}mi{/}  ` +
-    `{gray-fg}BARO{/} {white-fg}${c.pressure}hPa{/}`;
-
-  return [line1, line2];
+  // Each token carries its own visible width so the packer never has to strip
+  // tags. Order = priority (most important first → never the field that drops).
+  const tok = (s, w) => ({ s, w });
+  const tokens = [
+    tok(`{yellow-fg}CLERMONT{/} {white-fg}${c.temp}°F{/}`, ('CLERMONT ' + c.temp + '°F').length),
+    tok(`{gray-fg}FEELS{/} {white-fg}${c.feelsLike}°F{/}`, ('FEELS ' + c.feelsLike + '°F').length),
+    tok(`{gray-fg}WND{/} {cyan-fg}${c.wind}mph ${c.windDir}{/}`, ('WND ' + c.wind + 'mph ' + c.windDir).length),
+    tok(`{gray-fg}GST{/} {cyan-fg}${c.gust}mph{/}`, ('GST ' + c.gust + 'mph').length),
+    tok(`{gray-fg}UV{/} {${uvColor(c.uv)}-fg}${c.uv}{/}`, ('UV ' + c.uv).length),
+    tok(`{gray-fg}RAIN{/} {blue-fg}${c.rain}%{/}`, ('RAIN ' + c.rain + '%').length),
+    tok(`{green-fg}HIGH{/} {white-fg}${c.high}°F{/} {gray-fg}/{/} {blue-fg}LOW ${c.low}°F{/}`, ('HIGH ' + c.high + '°F / LOW ' + c.low + '°F').length),
+    tok(`{gray-fg}HUM{/} {white-fg}${c.humidity}%{/}`, ('HUM ' + c.humidity + '%').length),
+    tok(`{gray-fg}DEW{/} {white-fg}${c.dew}°F ${dewShort}{/}`, ('DEW ' + c.dew + '°F ' + dewShort).length),
+    tok(`{gray-fg}CLD{/} {white-fg}${c.cloud}%{/}`, ('CLD ' + c.cloud + '%').length),
+    tok(`{gray-fg}BARO{/} {white-fg}${c.pressure}hPa{/}`, ('BARO ' + c.pressure + 'hPa').length)
+  ];
+  return packHeader(tokens, innerWidth);
 }
 
 // =========================================================
 // SECTION B — HOURLY FORECAST STRIP
 // =========================================================
-function buildHourlyStrip() {
+function buildHourlyStrip(innerWidth) {
   if (!clermontHourly) {
     return ['{gray-fg}HOURLY FORECAST LOADING...{/}'];
   }
   const h = clermontHourly;
   const startH = new Date().getHours();
-  const COUNT   = 14; // 14 × 5 + 4 prefix = 74 visible chars — fits safely
-  const SLOT    = 5;  // chars per hour column
+  // Columns are derived from the REAL inner width so the strip always fits the
+  // panel — was a hardcoded 14 (then 11), which overflowed once the dashboard
+  // actually ran at 213 cols (panel inner ~69) instead of the intended 271. At
+  // SLOT 6 the cells keep clear gaps (the old SLOT 5 read as "squashed"); a 4-char
+  // row prefix ("HR  ") leaves (innerWidth-4)/6 hour columns, capped at 14.
+  const SLOT    = 6;  // chars per hour column
+  const COUNT   = Math.max(6, Math.min(14, Math.floor(((innerWidth || 70) - 4) / SLOT)));
 
   function hourLabel(raw) {
     const n = raw % 24;
@@ -491,8 +508,11 @@ function createFloridaMap(grid, screen, logBox) {
       if (lat > maxLat) maxLat = lat;
     });
 
-    // Wide canvas: 172 braille pixels = 86 char cols; 88 pixels = 22 char rows
-    const CW = 172, CH = 88;
+    // Compact canvas: 130 braille px = 65 char cols; 68 px = 17 char rows. Scaled
+    // ~0.75 from the old 172×88 (same ~1.9 aspect, so Florida keeps its shape) —
+    // the full-width map read as oversized/chunky and dominated the panel. The
+    // narrower map is centred in drawFlorida(), leaving tidy margins either side.
+    const CW = 130, CH = 68;
     const PX = 2, PY = 2;
     const DW = CW - PX * 2;
     const DH = CH - PY * 2;
@@ -558,12 +578,14 @@ function createFloridaMap(grid, screen, logBox) {
 
     const { mapLines, cityDots, projectToChar } = baseMap;
     const innerWidth = Math.max(40, (mapBox.width || 90) - 2);
+    const mapCols = mapLines.reduce((m, l) => Math.max(m, l.length), 0); // widest row = canvas char width
+    const mapPad = Math.max(0, Math.floor((innerWidth - mapCols) / 2)); // centre it
 
     const sig = store.getSignals() || {};
     const flightDots = (sig.radar && Array.isArray(sig.radar.flights)
       ? sig.radar.flights : [])
       .map(f => projectToChar(f.lon, f.lat))
-      .filter(d => d.x >= 0 && d.x < 86 && d.y >= 0);
+      .filter(d => d.x >= 0 && d.x < mapCols && d.y >= 0);
 
     // Overlay city dots + aircraft onto map lines
     const decoratedMap = mapLines.map((line, row) => {
@@ -581,7 +603,7 @@ function createFloridaMap(grid, screen, logBox) {
         }
       });
 
-      return `{green-fg}${chars.join('')}{/}`;
+      return ' '.repeat(mapPad) + `{green-fg}${chars.join('')}{/}`;
     });
 
     const sepWidth = Math.min(innerWidth, 88);
@@ -590,8 +612,8 @@ function createFloridaMap(grid, screen, logBox) {
     // Build the fixed (non-map) sections first so we know how many rows are
     // left for the map. The map then fills exactly the remaining space — so the
     // whole panel always fits its box, at any size, with nothing clipped.
-    const header   = buildForecastHeader();   // 2 rows
-    const hourly   = buildHourlyStrip();       // 4 rows
+    const header   = buildForecastHeader(innerWidth);   // 2-3 rows (responsive)
+    const hourly   = buildHourlyStrip(innerWidth);       // 4 rows (cols fit width)
     const scale    = buildColorScale(innerWidth); // 1 row
     const rankings = buildRankings(innerWidth);    // 2 rows
 
