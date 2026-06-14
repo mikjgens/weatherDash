@@ -1,6 +1,16 @@
 // =========================================================
 // MAIN DASHBOARD (app.js)
 // =========================================================
+
+// This is a full-screen animated terminal dashboard — it only makes sense on
+// an interactive TTY. If stdout is piped or redirected, bail with a clear
+// message instead of spraying escape codes into a file/pipe.
+if (!process.stdout.isTTY) {
+  console.error('weatherDash needs an interactive terminal (TTY). ' +
+    'Run it directly in a terminal, not piped or redirected.');
+  process.exit(1);
+}
+
 process.stdout.write('\x1b[8;56;200t');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -15,6 +25,7 @@ const { createAlerts } = require('./ui/alertsModule');
 const { createSeismic } = require('./ui/seismicModule');
 const { createMarket } = require('./ui/marketModule');
 const { createRadio } = require('./ui/radioModule');
+const { createScreensaver } = require('./ui/screensaverModule');
 
 function playStartupSound(logBox) {
   const soundPath = path.join(__dirname, 'sfx', 'welcomeAOL.mp3');
@@ -106,8 +117,18 @@ createSeismic(grid, screen, logBox);
 createAlerts(grid, screen, logBox);
 const weatherVoice = createWeatherVoice(screen, logBox, avatarTranscript, radioControls);
 
+// Tactical matrix screensaver (ascii-terminal-animation-pack) — opt-in via [M];
+// any key returns to the dashboard. Never auto-starts.
+const screensaver = createScreensaver(screen, logBox);
+screen.key(['m', 'M'], () => screensaver.toggle());
+screen.on('keypress', (ch, key) => {
+  if (screensaver.isActive() && key && key.name !== 'm') {
+    screensaver.stop();
+  }
+});
+
 grid.set(11, 0, 1, 12, blessed.box, {
-  content: ' [P]: PLAY/PAUSE   [N]: NEXT TRACK   [B]: WEATHER BRIEF   [ESC]: EXIT SYSTEM ',
+  content: ' [P]: PLAY/PAUSE   [N]: NEXT TRACK   [B]: WEATHER BRIEF   [M]: MATRIX   [ESC]: EXIT SYSTEM ',
   style: { fg: 'black', bg: 'cyan' }
 });
 
@@ -164,6 +185,7 @@ screen.key(['escape', 'C-c', 'q'], () => {
   if (weatherVoice && typeof weatherVoice.stop === 'function') {
     weatherVoice.stop();
   }
+  screensaver.stop();
   screen.destroy();
   process.exit(0);
 });
