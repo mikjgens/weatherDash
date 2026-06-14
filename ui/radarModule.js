@@ -204,7 +204,9 @@ function createRadar(grid, screen, logBox) {
   }
 
   fetchAirspace(); // self-schedules subsequent sweeps with adaptive backoff
-  setInterval(() => { try { updateAnimationState(); renderHeader(); renderRoster(); renderDetailCard(); screen.render(); } catch (_) {} }, 40);
+  // 50ms = 20fps, the skill's ceiling (was 40ms/25fps — over the cap for no
+  // visible gain).
+  setInterval(() => { try { updateAnimationState(); renderHeader(); renderRoster(); renderDetailCard(); screen.render(); } catch (_) {} }, 50);
   return airspaceBox;
 }
 

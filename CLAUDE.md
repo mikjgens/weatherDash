@@ -25,7 +25,7 @@ There is **no CI, no test framework, and no linter**. Verification = `node -c` o
 - **`sfx/`, `music/`** — bundled audio (startup sound, radio tracks).
 
 ### Live modules (wired in `app.js`) and their grid cells
-`createFloridaMap` (2,0,6,4), `createClocks` (top row), `createRadar` (5,8,3,4), `createMarket` (0,4,2,4), `createSeismic` (8,3,3,5), `createAlerts` (8,9,3,3), `createRadio` (0,0,2,4), `createWeatherVoice` (no grid cell — drives the avatar), `createAvatarTranscriptModule` + `avatarAnimationModule` (in the AUX box at 2,4,6,4), `logBox`/INTEL FEED (8,0,3,3).
+`createFloridaMap` (2,0,6,4), `createClocks` (top row), `createRadar` (5,8,3,4), `createMarket` (0,4,2,4), `createSeismic` (8,3,3,5), `createAlerts` (8,9,3,3), `createRadio` (0,0,2,4), `createWeatherVoice` (no grid cell — drives the avatar), `createAvatarTranscriptModule` + `avatarAnimationModule` (in the AUX box at 2,4,6,4), `logBox`/INTEL FEED (8,0,3,3), `createScreensaver` (full-screen matrix overlay — opt-in via [M], hidden by default).
 
 ## Conventions
 
@@ -40,7 +40,8 @@ There is **no CI, no test framework, and no linter**. Verification = `node -c` o
 - **Resize fragility (partly fixed).** `blessed-contrib` Canvas widgets (`contrib.map`, `contrib.lcd`) size their drawing canvas **once** in a one-time `on("attach")` handler and never rebuild — so after a terminal resize they stay squished/misaligned. Fix pattern: a debounced `screen.on('resize')` that re-emits `attach` then `screen.render()`. Already applied to the seismic map ([ui/seismicModule.js](ui/seismicModule.js)) and the clock LCD ([ui/clockModule.js](ui/clockModule.js) — note: also null `widget.segment16` first). `contrib.map` canvas width is `cellWidth*2 - 12` chars, so narrow grid cells collapse it; guard render loops with `if (!widget.innerMap) return;` + try/catch. `floridaMap.js` (raw drawille, redraws each frame) and `radarModule.js` (plain boxes) are already resize-safe.
 - **Global crash net + per-panel guards.** [app.js](app.js) installs `process.on('uncaughtException'/'unhandledRejection')` that log to the INTEL FEED and keep running, and each module's paint loop is additionally wrapped in its own try/catch so one bad frame skips rather than dropping the panel. Keep both; new modules should add their own frame guard, not lean on the global net.
 - **Fixed-size layout (guarded).** [app.js](app.js) forces the terminal to 200×56 via the `\x1b[8;56;200t` escape, and all panels are sized for that. `checkTerminalSize()` shows a full-screen "enlarge terminal" overlay below ~180×50 so small windows degrade gracefully instead of looking broken. Panels still don't reflow — that's a larger future task.
-- **Clean exit.** The exit handler calls `weatherVoice.stop()` (kills in-flight `say`/`afplay`); radio kills VLC via its own key handler. Anything that spawns a long-running child should be killable on exit the same way.
+- **Clean exit.** The exit handler calls `weatherVoice.stop()` (kills in-flight `say`/`afplay`) and `screensaver.stop()`; radio kills VLC via its own key handler. Anything that spawns a long-running child should be killable on exit the same way.
+- **TTY-only.** [app.js](app.js) exits early with a message if `process.stdout.isTTY` is false (piped/redirected) instead of spraying escape codes. The matrix screensaver ([ui/screensaverModule.js](ui/screensaverModule.js)) follows the same rule and only animates on a TTY — it's an explicitly-triggered demo ([M] key), never auto-started.
 
 ## Working norms
 

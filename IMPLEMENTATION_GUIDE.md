@@ -48,6 +48,7 @@ Done 2026-06-14:
 - **Hygiene** — `.env.example` now states no env vars are required; `package.json` gained a `start` script and a description; macOS `.DS_Store` files untracked and ignored.
 - **Feed efficiency / rate limits** — radar no longer hammers OpenSky (fixed 30s → adaptive backoff with 429/503 detection); the 23 FL-map requests use `forecast_days=1` (~85% less payload), are staggered ~90ms apart, and read the **current hour** instead of midnight; every feed now has an 8s request timeout and HTTP status-code handling.
 - **Florida coastline cached** — the braille outline + city-dot positions are projected once and reused; only the dot colors and marquee recompute per frame (was re-projecting the entire outline ~5×/sec).
+- **Tactical matrix screensaver** ([ui/screensaverModule.js](ui/screensaverModule.js)) — opt-in via [M] (any key returns), built per the `ascii-terminal-animation-pack` skill: TTY-only, 12fps, easy-exit, with a static poster frame in the module header. Also added a non-TTY guard to `app.js` (no escape-code spew when piped) and capped the radar render loop to 20fps (was 25).
 
 ---
 

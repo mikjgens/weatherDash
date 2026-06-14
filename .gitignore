@@ -19,3 +19,6 @@ node_modules/
 .idea/
 *.swp
 *.swo
+
+# Local-only third-party skills (installed via skillfish, not vendored)
+.claude/skills/
