@@ -15,7 +15,9 @@ function createSeismic(grid, screen, logBox) {
   // Map must be placed directly on the grid.
   // contrib.map's canvas width is (cellWidth*2 - 12) chars; give it 5 cols so
   // it doesn't collapse to a squished/blank smear on narrower terminals.
-  const worldMap = grid.set(8, 3, 3, 5, contrib.map, {
+  // Map slides left (INTEL FEED was halved to 1.5 cols) but keeps its width of
+  // 5 cols — contrib.map's canvas collapses below that on a 200-wide terminal.
+  const worldMap = grid.set(8, 1.5, 3, 5, contrib.map, {
     label: ' SEISMIC ACTIVITY ',
     border: { type: 'line' },
     style: {
@@ -26,9 +28,11 @@ function createSeismic(grid, screen, logBox) {
     }
   });
 
-  // Right-side panel (shifted to col 8 to make room for the wider map)
-  const sidePanel = grid.set(8, 8, 3, 2, blessed.box, {
-    label: ' TOP EVENTS ',
+  // Seismic data table — widened to 2.5 cols (cols 6.5 -> 9) using the space
+  // freed by halving INTEL FEED. It no longer overlaps the FL WARNING SIREN
+  // (cols 9 -> 12), so the full table is actually visible now.
+  const sidePanel = grid.set(8, 6.5, 3, 2.5, blessed.box, {
+    label: ' SEISMIC DATA ',
     border: { type: 'line' },
     tags: true,
     style: {
@@ -113,6 +117,23 @@ function createSeismic(grid, screen, logBox) {
     return '.';
   }
 
+  function depthStr(depth) {
+    if (isNaN(depth)) return '--';
+    return Math.round(depth) + 'km';
+  }
+
+  // Truncate-then-pad helpers so colored table columns stay aligned (blessed
+  // tag markup adds no visible width, so we size the raw text first).
+  function padR(s, n) {
+    s = String(s);
+    return s.length >= n ? s.slice(0, n) : s + ' '.repeat(n - s.length);
+  }
+
+  function padL(s, n) {
+    s = String(s);
+    return s.length >= n ? s.slice(0, n) : ' '.repeat(n - s.length) + s;
+  }
+
   function shortPlace(place, maxLen) {
     place = String(place || 'Unknown').trim();
     if (place.length <= maxLen) return place;
@@ -169,6 +190,8 @@ function createSeismic(grid, screen, logBox) {
               mag: parseFloat(f.properties.mag) || 0,
               place: String(f.properties.place || 'Unknown').trim(),
               time: f.properties.time || 0,
+              depth: parseFloat(f.geometry.coordinates[2]),
+              tsunami: f.properties.tsunami === 1,
               lon: parseFloat(f.geometry.coordinates[0]),
               lat: parseFloat(f.geometry.coordinates[1])
             }))
@@ -231,39 +254,44 @@ function createSeismic(grid, screen, logBox) {
       return;
     }
 
-    const top3 = quakes.slice(0, 3);
-    const strongest = top3[0];
+    const strongest = quakes[0];
     const strongestColor = magColor(strongest.mag);
     const blinkOn = pulseTick % 8 < 4;
 
+    // Fit as many event rows as the (now taller-feeling, wider) panel allows:
+    // one header row plus one row per quake.
+    const rows = Math.max(3, dossierBox.height || 8);
+    const top = quakes.slice(0, rows - 1);
+
     headerBox.setContent(
-      '{white-fg}TOP 3{/} {gray-fg}|{/} {' +
+      '{white-fg}TOP ' + top.length + '{/} {gray-fg}|{/} {' +
       strongestColor + '-fg}' +
       (blinkOn ? magBadge(strongest.mag) : 'LIVE') +
       '{/}'
     );
 
-    let out = '';
+    // Column layout (raw widths): flag(1) ' ' rank(1) ' ' mag(5) depth(5) ' '
+    // region(16) age(4)  -> ~35 chars, fits the 2.5-col panel.
+    let out =
+      '{gray-fg} ' +
+      ' ' + padR('#', 1) + ' ' +
+      padR('MAG', 5) + padL('DEP', 5) + ' ' +
+      padR('REGION', 16) + padL('AGE', 4) + '{/}\n';
 
-    top3.forEach((q, i) => {
+    top.forEach((q, i) => {
       const mColor = magColor(q.mag);
       const rColor = rankColor(i);
-      const place = shortPlace(q.place, 18).toUpperCase();
+      const region = shortPlace(q.place, 16).toUpperCase();
       const age = ageFromTime(q.time);
+      const flag = q.tsunami ? '{cyan-fg}≈{/}' : ' ';
 
       out +=
-        '{' + rColor + '-fg}' + (i + 1) + '.{/} ' +
-        '{' + mColor + '-fg}' + magBadge(q.mag) + '{/} ' +
-        '{white-fg}' + place + '{/}\n';
-
-      out +=
-        '{gray-fg}' + age + '{/} ' +
-        '{gray-fg}|{/} ' +
-        '{' + mColor + '-fg}' + alertChar(q.mag) + '{/}';
-
-      if (i < top3.length - 1) {
-        out += '\n{gray-fg}────────────────────{/}\n';
-      }
+        flag + ' ' +
+        '{' + rColor + '-fg}' + (i + 1) + '{/} ' +
+        '{' + mColor + '-fg}' + padR(magBadge(q.mag), 5) + '{/}' +
+        '{gray-fg}' + padL(depthStr(q.depth), 5) + '{/} ' +
+        '{white-fg}' + padR(region, 16) + '{/}' +
+        '{gray-fg}' + padL(age, 4) + '{/}\n';
     });
 
     dossierBox.setContent(out);
