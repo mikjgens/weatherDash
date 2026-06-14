@@ -46,6 +46,8 @@ Done 2026-06-14:
 - **Clean audio shutdown** — the voice module tracks its active `say`/`afplay` child and exposes `stop()`, which `app.js` calls on exit so a brief stops talking when you quit.
 - **Dead code removed** — `ui/map.js` and `ui/auxiliaryModule.js` (never imported) deleted.
 - **Hygiene** — `.env.example` now states no env vars are required; `package.json` gained a `start` script and a description; macOS `.DS_Store` files untracked and ignored.
+- **Feed efficiency / rate limits** — radar no longer hammers OpenSky (fixed 30s → adaptive backoff with 429/503 detection); the 23 FL-map requests use `forecast_days=1` (~85% less payload), are staggered ~90ms apart, and read the **current hour** instead of midnight; every feed now has an 8s request timeout and HTTP status-code handling.
+- **Florida coastline cached** — the braille outline + city-dot positions are projected once and reused; only the dot colors and marquee recompute per frame (was re-projecting the entire outline ~5×/sec).
 
 ---
 
@@ -82,7 +84,7 @@ Pull the `https` fetch/parse out of each UI module into `services/*.js` so data 
 ### 4.6 Aesthetic / audio polish _(optional, fun)_
 - Audio ducking: lower VLC volume over the `rc` stdin pipe while a brief is speaking, restore after.
 - Moon phase in the clock/cycle box (`suncalc`).
-- Pre-compute the Florida braille geometry once on boot instead of re-projecting every frame.
+- ~~Pre-compute the Florida braille geometry once on boot instead of re-projecting every frame.~~ — _✅ done 2026-06-14_
 
 ---
 

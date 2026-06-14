@@ -61,6 +61,11 @@ function createAlerts(grid, screen, logBox) {
         }
       },
       (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          onError(new Error('HTTP ' + res.statusCode));
+          return;
+        }
         let data = '';
         res.on('data', (chunk) => { data += chunk; });
         res.on('end', () => {

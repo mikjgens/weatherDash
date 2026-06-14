@@ -70,6 +70,11 @@ function createMarket(grid, screen, logBox) {
 
   function fetchPrices() {
     const req = https.get(PRICES_URL, { headers: { 'User-Agent': 'Weather Tactical Dashboard' } }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        if (logBox) logBox.log('MARKET ERROR: HTTP ' + res.statusCode);
+        return;
+      }
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
@@ -102,6 +107,11 @@ function createMarket(grid, screen, logBox) {
 
   function fetchNews() {
     const req = https.get(NEWS_URL, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        if (logBox) logBox.log('INTEL ERROR: HTTP ' + res.statusCode);
+        return;
+      }
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
