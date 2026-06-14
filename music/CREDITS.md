@@ -5,9 +5,11 @@ Mikel Jorgensen** for weatherDash. The radio module ([../ui/radioModule.js](../u
 auto-discovers every `.mp3` / `.wav` / `.mid` file here at startup — drop a track
 in and it joins the rotation; no code change needed.
 
-© Mikel Jorgensen. All rights reserved. These tracks are distributed as part of
-weatherDash for use within the dashboard; they are not licensed for separate
-redistribution.
+© 2026 Mikel Jorgensen. All rights reserved. These tracks are distributed as
+part of weatherDash for use within the dashboard; they are not licensed for
+separate redistribution. **The music is NOT covered by the project's MIT
+license** ([../LICENSE](../LICENSE)) — that license applies to the source code
+only.
 
 ## Tracks
 
