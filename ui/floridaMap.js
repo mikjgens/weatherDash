@@ -286,14 +286,25 @@ function createFloridaMap(grid, screen, logBox) {
   // =======================================================
   // FLORIDA DRAW ENGINE
   // =======================================================
-  function drawFlorida() {
-    const geoPath = path.join(process.cwd(), 'data', 'florida_geo.json');
-    let parsed;
+  // The geometry file never changes at runtime, but drawFlorida() runs ~5x/sec.
+  // Read+parse it from disk once, then reuse the cached copy on every frame.
+  let cachedGeo = null;
+  function loadGeo() {
+    if (cachedGeo) return cachedGeo;
     try {
-        parsed = JSON.parse(fs.readFileSync(geoPath, 'utf8'));
-    } catch(e) {
-        // Fallback or skip if file is missing during startup
-        return;
+      const geoPath = path.join(process.cwd(), 'data', 'florida_geo.json');
+      cachedGeo = JSON.parse(fs.readFileSync(geoPath, 'utf8'));
+    } catch (e) {
+      cachedGeo = null; // missing at startup — will retry next frame
+    }
+    return cachedGeo;
+  }
+
+  function drawFlorida() {
+    const parsed = loadGeo();
+    if (!parsed) {
+      // Geometry file not available yet (e.g. during startup) — skip this frame
+      return;
     }
 
     function getGeometry(node) {
