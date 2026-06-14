@@ -151,82 +151,34 @@ function makeSwarm() {
   };
 }
 
-// ----- TALKING: per-anchor parametric talking head --------------------------
-// Distinct features per character; mouth opens with talkAmp; eyes blink + glance.
-const FACE_STYLE = {
-  alex:     { hair: 'short',   brow: 0,   smile: 1,  glasses: false, mustache: false },
-  samantha: { hair: 'long',    brow: 0,   smile: 1,  glasses: false, mustache: false, lashes: true },
-  lee:      { hair: 'spiky',   brow: 0,   smile: 2,  glasses: true,  mustache: false, jitter: true },
-  walter:   { hair: 'side',    brow: -2,  smile: -1, glasses: false, mustache: true },
-  penny:    { hair: 'bob',     brow: 1,   smile: 2,  glasses: false, mustache: false, lashes: true }
-};
-
-function makeFace() {
+// ----- TALKING: the AI core ("the signal IS the AI") ------------------------
+// NOT a human face — a full-panel wall of braille: a central core that breathes
+// with the voice, concentric energy rings that pulse with the speech envelope,
+// rotating spokes, over a churning data weave that fills the whole panel. The
+// host tints it to the speaking anchor's color. Reads as a real AI vocalizing.
+function makeCore() {
   return {
-    name: 'FACE', threshold: 0.30,
+    name: 'CORE', threshold: 0.55,
     draw(cv, frame, opts) {
-      const character = (opts && opts.character) || 'alex';
       const talk = opts && typeof opts.talk === 'number' ? opts.talk : 0;
-      const st = FACE_STYLE[character] || FACE_STYLE.alex;
-      const PW = cv.pw, PH = cv.ph;
-      const cx = PW / 2 + (st.jitter && (frame % 7 === 0) ? (Math.random() * 4 - 2) : 0);
-      const cy = PH * 0.45, rx = PW * 0.42, ry = PH * 0.40;
+      const PW = cv.pw, PH = cv.ph, cx = PW / 2, cy = PH / 2, t = frame * 0.18;
       cv.clear();
-
-      cv.strokeEllipse(cx, cy, rx, ry, 0.9, 2); // head
-
-      const eyeY = cy - ry * 0.18, eSpace = rx * 0.46, eRx = rx * 0.26, eRy = ry * 0.14;
-      const blink = (frame % 64) < 3;
-      const browY = eyeY - eRy - ry * 0.16;
-      const ba = st.brow;
-      cv.line(cx - eSpace - eRx, browY + ba, cx - eSpace + eRx, browY - ba, 0.9);
-      cv.line(cx + eSpace - eRx, browY - ba, cx + eSpace + eRx, browY + ba, 0.9);
-      if (character === 'walter' || character === 'lee') { // thicker brows
-        cv.line(cx - eSpace - eRx, browY + ba + 1, cx - eSpace + eRx, browY - ba + 1, 0.9);
-        cv.line(cx + eSpace - eRx, browY - ba + 1, cx + eSpace + eRx, browY + ba + 1, 0.9);
-      }
-
-      if (st.glasses) {
-        cv.fillEllipse(cx - eSpace, eyeY, eRx + 1, eRy + 1, 0.9);
-        cv.fillEllipse(cx + eSpace, eyeY, eRx + 1, eRy + 1, 0.9);
-        cv.line(cx - eRx, eyeY, cx + eRx, eyeY, 0.9);
-      } else if (blink) {
-        cv.line(cx - eSpace - eRx, eyeY, cx - eSpace + eRx, eyeY, 0.9);
-        cv.line(cx + eSpace - eRx, eyeY, cx + eSpace + eRx, eyeY, 0.9);
-      } else {
-        cv.strokeEllipse(cx - eSpace, eyeY, eRx, eRy, 0.9, 1);
-        cv.strokeEllipse(cx + eSpace, eyeY, eRx, eRy, 0.9, 1);
-        const look = Math.round(Math.sin(frame * 0.08) * eRx * 0.4);
-        cv.fillEllipse(cx - eSpace + look, eyeY, eRx * 0.4, eRy * 0.5, 1);
-        cv.fillEllipse(cx + eSpace + look, eyeY, eRx * 0.4, eRy * 0.5, 1);
-        if (st.lashes) { cv.line(cx - eSpace - eRx, eyeY - eRy, cx - eSpace - eRx - 2, eyeY - eRy - 2, 0.8); cv.line(cx + eSpace + eRx, eyeY - eRy, cx + eSpace + eRx + 2, eyeY - eRy - 2, 0.8); }
-      }
-
-      cv.line(cx, eyeY + eRy, cx - 1, eyeY + ry * 0.32, 0.6); // nose
-
-      const mouthY = cy + ry * 0.45, mw = rx * 0.42;
-      if (talk > 0.06) {
-        const open = Math.max(1.5, talk * ry * 0.30);
-        cv.strokeEllipse(cx, mouthY, mw, open, 0.95, 1);
-        if (open > 4) cv.fillEllipse(cx, mouthY, mw * 0.5, open * 0.5, 0.5); // inner mouth
-      } else {
-        for (let x = -mw; x <= mw; x++) {
-          const curve = st.smile >= 0 ? (x * x) / (mw * 3.0) : -(x * x) / (mw * 3.0);
-          cv.set(cx + x, mouthY + curve * st.smile, 0.95);
+      for (let y = 0; y < PH; y++) {
+        const dy = (y - cy) / (PH * 0.5);
+        for (let x = 0; x < PW; x++) {
+          const dx = (x - cx) / (PW * 0.5);
+          const dist = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx);
+          // churning data weave — fills the whole panel
+          let v = 0.30 + 0.20 * Math.sin(dist * 9 - t * 2 + Math.sin(ang * 3 + t));
+          // slow rotating spokes
+          v += 0.28 * Math.max(0, Math.sin(ang * 6 + t * 1.5));
+          // expanding energy rings, intensity driven by the speech envelope
+          v += talk * 0.7 * Math.max(0, Math.sin(dist * 13 - t * 4));
+          // central core that breathes with the voice
+          const coreR = 0.10 + talk * 0.16;
+          if (dist < coreR) v = 1; else if (dist < coreR + 0.04) v = Math.max(v, 0.85);
+          cv.set(x, y, v);
         }
-      }
-
-      if (st.mustache) for (let x = -mw - 2; x <= mw + 2; x++) cv.set(cx + x, mouthY - ry * 0.14 + Math.abs(x) / 5, 0.9);
-
-      // hair
-      if (st.hair === 'side' || st.hair === 'short') {
-        for (let a = Math.PI * 1.05; a < Math.PI * 1.95; a += 0.02) cv.set(cx + Math.cos(a) * (rx - 1), cy + Math.sin(a) * (ry - 1), 0.9);
-      } else if (st.hair === 'long' || st.hair === 'bob') {
-        for (let a = Math.PI * 0.96; a < Math.PI * 2.04; a += 0.02) cv.set(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, 0.9);
-        const drop = st.hair === 'long' ? ry * 0.9 : ry * 0.45; // hair framing the face
-        for (let yy = 0; yy < drop; yy++) { cv.set(cx - rx, cy - ry * 0.2 + yy, 0.85); cv.set(cx + rx, cy - ry * 0.2 + yy, 0.85); }
-      } else if (st.hair === 'spiky') {
-        for (let i = 0; i <= 16; i++) { const hx = cx - rx + (i / 16) * rx * 2; const top = cy - ry * 0.96; cv.line(hx, top, hx + (i % 2 ? 4 : -4), top - ry * 0.28, 0.9); }
       }
     }
   };
@@ -234,4 +186,4 @@ function makeFace() {
 
 const IDLE_FACTORIES = [makeTorus, makeOrbit, makeHelix, makeWarp, makeSwarm];
 
-module.exports = { IDLE_FACTORIES, makeFace, FACE_STYLE };
+module.exports = { IDLE_FACTORIES, makeCore };
