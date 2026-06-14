@@ -21,7 +21,9 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
 - **Market watch** — live crypto prices (CoinGecko)
 - **Aircraft radar** — planes overhead (OpenSky)
 - **World clocks**
-- **Voice weather brief** — press `B` for a spoken forecast
+- **Voice weather brief** — press `B` for a spoken forecast; press `B` again
+  while it's playing to mute/unmute the voice (a small `[MUTED]` tag shows on
+  the transcript panel)
 - **Secure radio** — plays original music from the `music/` folder
 - **Intel feed** — a live log of what the system is doing
 
@@ -65,7 +67,7 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `O` | Pause the radio |
 | `N` | Next track |
 | `R` | Random track |
-| `B` | Speak a weather brief |
+| `B` | Speak a weather brief; press again while it plays to mute / unmute the voice |
 | `M` | Toggle the matrix screensaver |
 | `Esc` / `q` / `Ctrl-C` | Exit |
 
