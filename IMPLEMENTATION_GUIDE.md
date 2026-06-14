@@ -1,4 +1,4 @@
-# PermaDash Phase 0 Refactoring: Complete Implementation Guide
+# WeatherDash Refactoring: Complete Implementation Guide
 
 ## 📋 Overview
 
@@ -31,7 +31,7 @@ This guide walks you through **Phase 0: Stabilization & Cleanup** — the critic
 ## 📁 Directory Structure After Phase 0
 
 ```
-permaDash/
+weatherDash/
 ├── app.js                          # Entry point (simplified)
 ├── core/
 │   ├── engine.js                   # ✨ NEW: Central game loop
@@ -79,7 +79,7 @@ This is the **heartbeat** of the dashboard. Instead of every module managing its
 
 **Terminal Commands:**
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 # Create the new file
 touch core/engine.js
 # Edit it (or paste the full code below)
@@ -269,7 +269,7 @@ We're merging them into one robust module.
 
 **Terminal Commands:**
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 touch ui/avatarCompanion.js
 ```
 
@@ -649,7 +649,7 @@ Each API call gets its own module. This decouples data fetching from UI renderin
 
 **Terminal Commands:**
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 mkdir -p services
 touch services/weather.js
 touch services/opensky.js
@@ -1158,7 +1158,7 @@ module.exports = new RadioService();
 
 **Verification:**
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 node -c services/weather.js
 node -c services/seismic.js
 node -c services/alerts.js
@@ -1174,7 +1174,7 @@ node -c services/radio.js
 Add optional dependencies for future enhancements:
 
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 npm install --save suncalc dotenv
 ```
 
@@ -1182,7 +1182,7 @@ npm install --save suncalc dotenv
 
 ```json
 {
-  "name": "perma",
+  "name": "weatherDash",
   "version": "1.0.1",
   "main": "app.js",
   "scripts": {
@@ -1229,7 +1229,7 @@ OPENSKY_FETCH_INTERVAL=30000
 
 **Terminal Commands:**
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 cat > .env << 'EOF'
 # OpenSky Network (optional, for aircraft tracking)
 OPENSKY_USERNAME=
@@ -1301,7 +1301,7 @@ const { createRadio } = require('./ui/radioModule');
 const screen = blessed.screen({
   smartCSR: true,
   fullUnicode: true,
-  title: 'PERMA TACTICAL COMMAND',
+  title: 'WEATHER TACTICAL COMMAND',
   dockBorders: true
 });
 
@@ -1420,7 +1420,7 @@ screen.render();
 
 **Terminal Commands:**
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 # Backup old app.js (optional)
 cp app.js app.js.backup
 
@@ -1440,7 +1440,7 @@ node -c app.js
 ### **STEP 7: Delete Duplicate Avatar Modules** (5 minutes)
 
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 # Delete the old duplicate modules
 rm ui/avatarAnimationModule.js
 rm ui/avatarTranscriptModule.js
@@ -1483,7 +1483,7 @@ Since weatherVoiceModule.js is complex, we'll do a targeted update in the next s
 ### **STEP 9: Test the Build** (30 minutes)
 
 ```bash
-cd ~/permaDash
+cd ~/weatherDash
 node app.js
 ```
 

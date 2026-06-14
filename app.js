@@ -36,7 +36,7 @@ function playStartupSound(logBox) {
 const screen = blessed.screen({
   smartCSR: true,
   fullUnicode: true,
-  title: 'PERMA TACTICAL COMMAND',
+  title: 'WEATHER TACTICAL COMMAND',
   dockBorders: true
 });
 
