@@ -207,86 +207,99 @@ function createFloridaMap(grid, screen, logBox) {
     if (logBox) logBox.log('FETCHING REGIONAL TELEMETRY SWEEP...');
 
     CITIES.forEach((city, index) => {
-      const url =
-        `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
-        `&current_weather=true` +
-        `&hourly=relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation,evapotranspiration` +
-        `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min` +
-        // Only hourly[...][0] and daily[0] are ever read, so limit to a single
-        // day instead of open-meteo's default 7 — same values, ~85% less payload
-        // across all 23 city requests.
-        `&forecast_days=1` +
-        `&timezone=America%2FNew_York&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`;
+      // Stagger the 23 requests (~90ms apart) rather than opening 23 sockets at
+      // once on every sweep — smooths the burst and is gentler on open-meteo.
+      setTimeout(() => {
+        const url =
+          `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
+          `&current_weather=true` +
+          `&hourly=relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation,evapotranspiration` +
+          `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min` +
+          // Only the current hour + daily[0] are read, so limit to a single day
+          // instead of open-meteo's default 7 — ~85% less payload across 23 cities.
+          `&forecast_days=1` +
+          `&timezone=America%2FNew_York&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`;
 
-      const req = https.get(url, (res) => {
-        let data = '';
-
-        res.on('data', chunk => {
-          data += chunk;
-        });
-
-        res.on('end', () => {
-          try {
-            const parsed = JSON.parse(data);
-
-            if (parsed.current_weather) {
-              CITIES[index].temp = Math.round(parsed.current_weather.temperature);
-            }
-
-            if (city.name === 'Clermont' && parsed.daily) {
-              sharedState.sunrise = parsed.daily.sunrise[0].slice(-5);
-              sharedState.sunset = parsed.daily.sunset[0].slice(-5);
-            }
-
-            if (parsed.hourly && parsed.daily && parsed.current_weather) {
-              const h = parsed.hourly;
-              const d = parsed.daily;
-              const cw = parsed.current_weather;
-              const cName = city.name.toUpperCase();
-
-              cityTelemetryBlocks[city.name] = [
-                `SYS : ESTABLISHING SATELLITE UPLINK TO ${cName}...`,
-                `LOC : [${city.lat}, ${city.lon}]`,
-                `TMP : ${cw.temperature}F (FEELS ${h.apparent_temperature[0]}F)`,
-                `EXT : HIGH ${d.temperature_2m_max[0]}F / LOW ${d.temperature_2m_min[0]}F`,
-                `WND : ${cw.windspeed} MPH @ ${cw.winddirection} DEG`,
-                `GST : ${h.wind_gusts_10m[0]} MPH`,
-                `HUM : ${h.relative_humidity_2m[0]}%`,
-                `DEW : ${h.dew_point_2m[0]}F`,
-                `PRC : ${h.precipitation_probability[0]}%`,
-                `CLD : ${h.cloud_cover[0]}%`,
-                `VIS : ${h.visibility[0]} FT`,
-                `PRS : ${h.surface_pressure[0]} / MSL ${h.pressure_msl[0]}`,
-                `SOL : ${h.soil_temperature_0cm[0]}F`,
-                `RAD : ${h.direct_radiation[0]} W/M2`,
-                `UVX : ${h.uv_index[0]}`,
-                `SYS : CLOSING ${cName} BROADCAST...`,
-                '----------------------------------------------------'
-              ];
-
-              let compiledFeed = [];
-              CITIES.forEach(c => {
-                if (cityTelemetryBlocks[c.name]) {
-                  compiledFeed.push(...cityTelemetryBlocks[c.name]);
-                }
-              });
-
-              if (compiledFeed.length > 0) {
-                telemetryData = compiledFeed;
-              }
-            }
-
-            drawFlorida();
-          } catch (e) {
-            if (logBox) logBox.log('MAP ERROR: FAILED TO PARSE WEATHER DATA');
+        const req = https.get(url, (res) => {
+          if (res.statusCode !== 200) {
+            res.resume(); // drain the body so the socket frees
+            if (logBox) logBox.log(`MAP ERROR: ${city.name.toUpperCase()} HTTP ${res.statusCode}`);
+            return;
           }
-        });
-      });
+          let data = '';
 
-      req.on('error', () => {
-        if (logBox) logBox.log(`MAP ERROR: WEATHER FETCH FAILED FOR ${city.name.toUpperCase()}`);
-      });
-      req.setTimeout(8000, () => req.destroy());
+          res.on('data', chunk => {
+            data += chunk;
+          });
+
+          res.on('end', () => {
+            try {
+              const parsed = JSON.parse(data);
+
+              if (parsed.current_weather) {
+                CITIES[index].temp = Math.round(parsed.current_weather.temperature);
+              }
+
+              if (city.name === 'Clermont' && parsed.daily) {
+                sharedState.sunrise = parsed.daily.sunrise[0].slice(-5);
+                sharedState.sunset = parsed.daily.sunset[0].slice(-5);
+              }
+
+              if (parsed.hourly && parsed.daily && parsed.current_weather) {
+                const h = parsed.hourly;
+                const d = parsed.daily;
+                const cw = parsed.current_weather;
+                const cName = city.name.toUpperCase();
+
+                // Index the hourly arrays by the current local hour rather than
+                // [0] (midnight) so the readouts reflect conditions right now.
+                const hours = h.apparent_temperature || [];
+                const hourIdx = Math.min(new Date().getHours(), Math.max(0, hours.length - 1));
+
+                cityTelemetryBlocks[city.name] = [
+                  `SYS : ESTABLISHING SATELLITE UPLINK TO ${cName}...`,
+                  `LOC : [${city.lat}, ${city.lon}]`,
+                  `TMP : ${cw.temperature}F (FEELS ${h.apparent_temperature[hourIdx]}F)`,
+                  `EXT : HIGH ${d.temperature_2m_max[0]}F / LOW ${d.temperature_2m_min[0]}F`,
+                  `WND : ${cw.windspeed} MPH @ ${cw.winddirection} DEG`,
+                  `GST : ${h.wind_gusts_10m[hourIdx]} MPH`,
+                  `HUM : ${h.relative_humidity_2m[hourIdx]}%`,
+                  `DEW : ${h.dew_point_2m[hourIdx]}F`,
+                  `PRC : ${h.precipitation_probability[hourIdx]}%`,
+                  `CLD : ${h.cloud_cover[hourIdx]}%`,
+                  `VIS : ${h.visibility[hourIdx]} FT`,
+                  `PRS : ${h.surface_pressure[hourIdx]} / MSL ${h.pressure_msl[hourIdx]}`,
+                  `SOL : ${h.soil_temperature_0cm[hourIdx]}F`,
+                  `RAD : ${h.direct_radiation[hourIdx]} W/M2`,
+                  `UVX : ${h.uv_index[hourIdx]}`,
+                  `SYS : CLOSING ${cName} BROADCAST...`,
+                  '----------------------------------------------------'
+                ];
+
+                let compiledFeed = [];
+                CITIES.forEach(c => {
+                  if (cityTelemetryBlocks[c.name]) {
+                    compiledFeed.push(...cityTelemetryBlocks[c.name]);
+                  }
+                });
+
+                if (compiledFeed.length > 0) {
+                  telemetryData = compiledFeed;
+                }
+              }
+
+              drawFlorida();
+            } catch (e) {
+              if (logBox) logBox.log('MAP ERROR: FAILED TO PARSE WEATHER DATA');
+            }
+          });
+        });
+
+        req.on('error', () => {
+          if (logBox) logBox.log(`MAP ERROR: WEATHER FETCH FAILED FOR ${city.name.toUpperCase()}`);
+        });
+        req.setTimeout(8000, () => req.destroy());
+      }, index * 90);
     });
   }
 
@@ -307,12 +320,16 @@ function createFloridaMap(grid, screen, logBox) {
     return cachedGeo;
   }
 
-  function drawFlorida() {
+  // The coastline projection (geometry -> braille rows) and the city dot
+  // POSITIONS never change — only the dot colors (temps) and the marquee do.
+  // Build that invariant base once and reuse it every frame instead of
+  // re-projecting the entire outline ~5x/sec. Returns the base, 'NOGEO' if the
+  // geometry is malformed, or null if the file isn't readable yet.
+  let baseMap = null;
+
+  function buildBaseMap() {
     const parsed = loadGeo();
-    if (!parsed) {
-      // Geometry file not available yet (e.g. during startup) — skip this frame
-      return;
-    }
+    if (!parsed) return null;
 
     function getGeometry(node) {
       if (!node) return null;
@@ -323,11 +340,7 @@ function createFloridaMap(grid, screen, logBox) {
     }
 
     const geometry = getGeometry(parsed);
-    if (!geometry) {
-      mapBox.setContent('\n MAP ERROR: FLORIDA GEOMETRY NOT FOUND');
-      screen.render();
-      return;
-    }
+    if (!geometry) return 'NOGEO';
 
     const rings = [];
     if (geometry.type === 'Polygon') {
@@ -410,22 +423,42 @@ function createFloridaMap(grid, screen, logBox) {
 
     const mapLines = canvas.frame().split('\n');
 
-    const cityDots = [];
-    CITIES.forEach(city => {
+    const cityDots = CITIES.map((city, cityIndex) => {
       const [cx, cy] = project(city.lon, city.lat);
-      cityDots.push({
+      return {
         x: Math.floor(cx / 2),
         y: Math.floor(cy / 4),
-        color: getTempHex(city.temp)
-      });
+        cityIndex
+      };
     });
 
+    return { mapLines, cityDots };
+  }
+
+  function drawFlorida() {
+    if (!baseMap || baseMap === 'NOGEO') {
+      baseMap = buildBaseMap();
+    }
+    if (!baseMap) {
+      // Geometry file not available yet (e.g. during startup) — skip this frame
+      return;
+    }
+    if (baseMap === 'NOGEO') {
+      mapBox.setContent('\n MAP ERROR: FLORIDA GEOMETRY NOT FOUND');
+      screen.render();
+      return;
+    }
+
+    const { mapLines, cityDots } = baseMap;
+
+    // Overlay city dots with their CURRENT temperature colors — the only part
+    // of the map that changes frame to frame.
     const decoratedMapLines = mapLines.map((line, rowIndex) => {
       const chars = line.split('');
 
       cityDots.forEach(dot => {
         if (dot.y === rowIndex && dot.x >= 0 && dot.x < chars.length) {
-          chars[dot.x] = `{${dot.color}-fg}●{/}`;
+          chars[dot.x] = `{${getTempHex(CITIES[dot.cityIndex].temp)}-fg}●{/}`;
         }
       });
 

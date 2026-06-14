@@ -146,6 +146,12 @@ function createSeismic(grid, screen, logBox) {
     const req = https.get(USGS_URL, {
       headers: { 'User-Agent': 'Weather Tactical Dashboard' }
     }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        tickerText = 'SEISMIC FEED HTTP ' + res.statusCode;
+        if (logBox) logBox.log('SEISMIC ERROR: HTTP ' + res.statusCode);
+        return;
+      }
       let data = '';
 
       res.on('data', (chunk) => {

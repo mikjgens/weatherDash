@@ -235,6 +235,11 @@ This concludes the coastal forecast for ${areaName}.
 
   function fetchJson(url, onSuccess, onError) {
     const req = https.get(url, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        onError(new Error('HTTP ' + res.statusCode));
+        return;
+      }
       let data = '';
 
       res.on('data', (chunk) => {
