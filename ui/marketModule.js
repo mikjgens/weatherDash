@@ -7,6 +7,7 @@
 
 const blessed = require('blessed');
 const https = require('https');
+const store = require('../core/store');
 
 function createMarket(grid, screen, logBox) {
   const marketBox = grid.set(0, 4, 2, 4, blessed.box, {
@@ -28,7 +29,24 @@ function createMarket(grid, screen, logBox) {
   });
 
   const PRICES_URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,ripple,binancecoin,usd-coin';
-  const NEWS_URL = 'https://api.rss2json.com/v1/api.json?rss_url=http://feeds.bbci.co.uk/news/world/rss.xml';
+  // Local-first: Google News RSS scoped to Central Florida (Clermont/Orlando).
+  // Google News RSS is reliable, no-key, and supports location queries — far
+  // more "home base" than a global wire. Consumed by both the ticker and the
+  // spoken News broadcast (the Walter anchor) via the signal core.
+  const NEWS_RSS = 'https://news.google.com/rss/search?q=Orlando+OR+Clermont+Florida+when:2d&hl=en-US&gl=US&ceid=US:en';
+  const NEWS_URL = 'https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(NEWS_RSS);
+
+  // Google News titles arrive as "Headline - Source"; strip the trailing source
+  // for a clean read, and skip obituaries / non-English noise.
+  function cleanHeadline(title) {
+    let t = String(title || '').replace(/\s+-\s+[^-]+$/, '').trim();
+    return t;
+  }
+  function isUsableHeadline(title) {
+    const t = String(title || '');
+    if (/obituary/i.test(t)) return false;
+    return t.length > 0;
+  }
 
   const TARGET_ORDER = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'USDC'];
 
@@ -92,6 +110,16 @@ function createMarket(grid, screen, logBox) {
             
             prices = mapped.sort((a, b) => TARGET_ORDER.indexOf(a.name) - TARGET_ORDER.indexOf(b.name));
             if (logBox) logBox.log('MARKET: 6 CORE ASSETS SYNCED');
+
+            // publish the headline to the signal core (consumed by the Lee anchor):
+            // bitcoin's level + the day's biggest mover by absolute 24h change.
+            const btc = mapped.find(c => c.name === 'BTC');
+            const mover = mapped.slice().sort((a, b) => Math.abs(b.change) - Math.abs(a.change))[0];
+            store.setSignal('market', {
+              btc: btc ? { price: btc.price, change: btc.change } : null,
+              mover: mover ? { name: mover.name, change: mover.change } : null,
+              assets: mapped.map(c => ({ name: c.name, price: c.price, change: c.change }))
+            });
           }
         } catch (e) {
           if (logBox) logBox.log('MARKET ERROR: DATA PARSE FAILED');
@@ -118,10 +146,15 @@ function createMarket(grid, screen, logBox) {
         try {
           const parsed = JSON.parse(data);
           if (parsed.items && parsed.items.length > 0) {
-            const headlines = parsed.items.slice(0, 8).map(item => item.title.toUpperCase());
+            const clean = parsed.items
+              .filter(item => isUsableHeadline(item.title))
+              .map(item => cleanHeadline(item.title));
+            const headlines = clean.slice(0, 8).map(h => h.toUpperCase());
             fullTickerText = headlines.join('   ///   ') + '   ///   ';
             tickerOffset = 0;
-            if (logBox) logBox.log('INTEL: GLOBAL NEWS FEED SYNCED');
+            // publish to the signal core for the spoken News broadcast
+            store.setSignal('news', { headlines: clean.slice(0, 6), source: 'Central Florida' });
+            if (logBox) logBox.log('INTEL: CENTRAL FLORIDA NEWS FEED SYNCED');
           }
         } catch (e) {
           if (logBox) logBox.log('INTEL ERROR: NEWS PARSE FAILED');

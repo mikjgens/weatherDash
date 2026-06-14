@@ -3,6 +3,7 @@
 // =========================================================
 const blessed = require('blessed');
 const https = require('https');
+const store = require('../core/store');
 
 function createRadar(grid, screen, logBox) {
   const airspaceBox = grid.set(5, 8, 3, 4, blessed.box, {
@@ -151,6 +152,17 @@ function createRadar(grid, screen, logBox) {
           const parsed = JSON.parse(data);
           activeFlights = (parsed.states || []).map(buildFlightRecord).sort((a, b) => b.altitudeNum - a.altitudeNum);
           if (logBox) logBox.log(`RADAR: ${activeFlights.length} TRACKS FOUND (PUBLIC)`);
+
+          // publish the headline to the signal core (consumed by the Lee anchor)
+          const lead = activeFlights[0];
+          store.setSignal('radar', {
+            count: activeFlights.length,
+            top: lead ? {
+              callsign: lead.callsign && lead.callsign.text ? lead.callsign.text : 'UNKNOWN',
+              country: lead.country && lead.country.text ? lead.country.text : 'UNKNOWN',
+              altitude: lead.altitudeNum
+            } : null
+          });
           finish(true);
         } catch (e) {
           if (logBox) logBox.log('RADAR ERROR: RATE LIMIT OR PARSE FAILURE');

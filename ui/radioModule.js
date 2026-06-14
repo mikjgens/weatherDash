@@ -379,8 +379,30 @@ function createRadio(grid, screen, logBox) {
 loadPlaylist();
   initPlayer();
 
+  // Let a spoken broadcast duck the music: pause it while an anchor talks, then
+  // resume only if WE paused it (never override a user's manual pause/stop).
+  let duckWasPlaying = false;
+  function duckForBroadcast() {
+    if (isPlaying && !isPaused) {
+      duckWasPlaying = true;
+      pauseOnly();
+      if (logBox) logBox.log('RADIO: DUCKED FOR BROADCAST');
+    } else {
+      duckWasPlaying = false;
+    }
+  }
+  function unduckAfterBroadcast() {
+    if (duckWasPlaying) {
+      duckWasPlaying = false;
+      playResume();
+      if (logBox) logBox.log('RADIO: RESUMED AFTER BROADCAST');
+    }
+  }
+
   return {
-    playCurrent: playCurrent // This allows app.js to trigger playback
+    playCurrent: playCurrent, // This allows app.js to trigger playback
+    duckForBroadcast: duckForBroadcast,
+    unduckAfterBroadcast: unduckAfterBroadcast
   };
 }
 

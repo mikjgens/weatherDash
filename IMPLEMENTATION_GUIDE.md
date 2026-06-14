@@ -18,7 +18,7 @@ A single-screen macOS terminal dashboard on `blessed` + `blessed-contrib`, laid 
 |---|---|---|---|
 | Intel feed (log) | `app.js` | `8,0,3,3` | — |
 | Radio / music | `ui/radioModule.js` | `0,0,2,4` | local `music/` via VLC (`-I rc`) |
-| Market watch | `ui/marketModule.js` | `0,4,2,4` | CoinGecko + BBC RSS |
+| Market watch | `ui/marketModule.js` | `0,4,2,4` | CoinGecko + Google News (Central FL) |
 | Clocks / sun cycle | `ui/clockModule.js` | top row | local + open-meteo (sun times) |
 | Florida heat map | `ui/floridaMap.js` | `2,0,6,4` | open-meteo (per city) |
 | Local telemetry | `ui/floridaMap.js` | `2,8,3,4` | open-meteo |
@@ -26,12 +26,12 @@ A single-screen macOS terminal dashboard on `blessed` + `blessed-contrib`, laid 
 | Airspace radar | `ui/radarModule.js` | `5,8,3,4` | OpenSky (anonymous) |
 | Seismic map + events | `ui/seismicModule.js` | `8,3,3,5` | USGS GeoJSON |
 | Florida alert siren | `ui/alertsModule.js` | `8,9,3,3` | NWS `api.weather.gov` |
-| Weather voice brief | `ui/weatherVoiceModule.js` | no cell | open-meteo + macOS `say` |
+| Broadcast network | `ui/weatherVoiceModule.js` (+ `weatherNarrative.js`, `newscastNarrative.js`) | no cell | open-meteo + signal core + macOS `say` |
 
 The avatar is **already a composition, not two rival files**: `avatarTranscriptModule` creates `avatarAnimationModule` internally and exposes the interface the voice module drives (`beginSegment`, `setSpeechActive`, `typeTextSynced`, `finishTypingNow`, `clearTranscriptForNewSession`, `abortTyping`, `endBroadcast`).
 
 ### Stable / works today
-Startup sound, auto-play radio, all live data feeds, the `B` weather-brief voice flow, and clean exit (`q`/`Esc`/`Ctrl-C`, which also kills VLC).
+Startup sound, auto-play radio, all live data feeds, the full **broadcast network** (`B` weather / `I` news / `K` market / `T` total — see §2), and clean exit (`q`/`Esc`/`Ctrl-C`, which also kills VLC).
 
 ---
 
@@ -49,6 +49,14 @@ Done 2026-06-14:
 - **Feed efficiency / rate limits** — radar no longer hammers OpenSky (fixed 30s → adaptive backoff with 429/503 detection); the 23 FL-map requests use `forecast_days=1` (~85% less payload), are staggered ~90ms apart, and read the **current hour** instead of midnight; every feed now has an 8s request timeout and HTTP status-code handling.
 - **Florida coastline cached** — the braille outline + city-dot positions are projected once and reused; only the dot colors and marquee recompute per frame (was re-projecting the entire outline ~5×/sec).
 - **Tactical matrix screensaver** ([ui/screensaverModule.js](ui/screensaverModule.js)) — opt-in via [M] (any key returns), built per the `ascii-terminal-animation-pack` skill: TTY-only, 12fps, easy-exit, with a static poster frame in the module header. Also added a non-TTY guard to `app.js` (no escape-code spew when piped) and capped the radar render loop to 20fps (was 25).
+
+### Broadcast network (added 2026-06-14)
+
+- **Deterministic delight engine** — the spoken script is pure data-in/sentences-out (no AI). [ui/weatherNarrative.js](ui/weatherNarrative.js) drives the weather trio (dew-point comfort, heat-index, CAPE storm-fuel, barometer trend, Beaufort/Douglas sea state, UV burn-time, daylight delta, moon phase, color commentary). Fixed the original "unknown" bug at the root: marine wind now comes from a separate forecast-API call (the marine endpoint has none), metric units are converted deliberately, and each report stamps from its own payload time (no more "unknown time" race).
+- **Five characters, one generic runner** — `playBroadcast` + `runChain` handle the alert tone, transcript, radio-ducking and segment chain for every broadcast. `[B]` weather (Alex → Samantha → **Lee**), `[I]` Central-FL news (**Walter**), `[K]` market (**Penny**), `[T]` total. Built at speak time with a per-press seed so briefs never repeat.
+- **Lee is reactive** — `buildInlandBrief`/`buildMarineBrief` return `{text, facts}`; Lee scores reactions to what Alex and Samantha just said, leads with the spiciest, and breaks the fourth wall using the **signal core** (`core/store.js` `state.signals`, published by the seismic/market/radar/news panels). Glitchy Florida-man persona.
+- **News localized** — the market panel's news feed is now Google News scoped to Orlando/Clermont, feeding both the ticker and Walter's broadcast.
+- **Radio ducking** — [ui/radioModule.js](ui/radioModule.js) exposes `duckForBroadcast`/`unduckAfterBroadcast`; any broadcast pauses the music and resumes it only if the broadcast paused it.
 
 ---
 

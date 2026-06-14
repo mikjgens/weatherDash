@@ -1,6 +1,9 @@
 const path = require('path');
 const https = require('https');
 const { spawn, spawnSync } = require('child_process');
+const narrative = require('./weatherNarrative');
+const newscast = require('./newscastNarrative');
+const store = require('../core/store');
 
 // macOS ships a pile of novelty voices (Bells, Zarvox…) and the genuinely good
 // ones (Enhanced/Premium) are opt-in downloads, so the voice we *want* may not
@@ -61,7 +64,7 @@ function pickVoice(installed, preferences, fallback) {
   return fallback;
 }
 
-function createWeatherVoice(screen, logBox, avatarTranscript) {
+function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
   const LAND_LAT = 28.54;
   const LAND_LON = -81.76;
 
@@ -71,11 +74,24 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
   const EAST_COAST_LAT = 29.25;
   const EAST_COAST_LON = -80.75;
 
+  const WEST_AREA = "the Gulf waters off Saint Petersburg on Florida's west coast";
+  const EAST_AREA = "the Atlantic waters off Daytona Beach on Florida's east coast";
+
   const WEATHER_REFRESH_MS = 10 * 60 * 1000;
 
-  // Resolve real, installed voices for the two characters. Alex is the male
-  // inland anchor; Samantha is the female coastal anchor. Falls back to a
-  // best-guess if nothing matches (say then uses the system default).
+  // Resolve real, installed voices for the FIVE characters of the broadcast
+  // network. Never hard-code a `say` voice — a missing one silently falls back
+  // to the system default (see voice auto-resolution in CLAUDE.md). To re-cast
+  // a character, reorder its preference list.
+  //   Alex     — male, inland weather              (Jamie)
+  //   Samantha — female, west-coast marine         (Matilda)
+  //   Lee      — male, east-coast marine, chaotic  (Lee)  — glitchy fourth-wall Florida Man
+  //   Walter   — male, news desk, gravitas         (Daniel, British)
+  //   Penny    — female, market desk, high energy  (Karen, Australian)
+  const LEE_VOICE_PREFS = ['Lee (Enhanced)', 'Lee (Premium)', 'Lee', ...MALE_VOICE_PREFS];
+  const NEWS_VOICE_PREFS = ['Daniel (Enhanced)', 'Daniel', 'Oliver (Enhanced)', 'Arthur (Enhanced)', ...MALE_VOICE_PREFS];
+  const MARKET_VOICE_PREFS = ['Karen (Premium)', 'Karen (Enhanced)', 'Karen', 'Moira', 'Tessa', ...FEMALE_VOICE_PREFS];
+
   const installedVoices = listInstalledVoices();
   const MAIN_VOICE = pickVoice(installedVoices, MALE_VOICE_PREFS, 'Daniel');
   const MAIN_RATE = 185;
@@ -83,8 +99,21 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
   const COASTAL_VOICE = pickVoice(installedVoices, FEMALE_VOICE_PREFS, 'Samantha');
   const COASTAL_RATE = 175;
 
+  // Lee talks fast and a little manic — a glitchy boardwalk broadcast gremlin.
+  // If Lee isn't installed he falls back to another male voice (so he won't
+  // accidentally double as Alex unless that's all that's available).
+  const LEE_VOICE = pickVoice(installedVoices, LEE_VOICE_PREFS, MAIN_VOICE);
+  const LEE_RATE = 198;
+
+  const NEWS_VOICE = pickVoice(installedVoices, NEWS_VOICE_PREFS, 'Daniel');
+  const NEWS_RATE = 178;
+
+  const MARKET_VOICE = pickVoice(installedVoices, MARKET_VOICE_PREFS, COASTAL_VOICE);
+  const MARKET_RATE = 200;
+
   if (logBox) {
-    logBox.log('VOICE WX: ANCHOR VOICES - ALEX=' + MAIN_VOICE + ' / SAMANTHA=' + COASTAL_VOICE + '.');
+    logBox.log('VOICE WX: ANCHORS - ALEX=' + MAIN_VOICE + ' SAMANTHA=' + COASTAL_VOICE + ' LEE=' + LEE_VOICE + '.');
+    logBox.log('VOICE WX: DESKS - WALTER(NEWS)=' + NEWS_VOICE + ' PENNY(MARKET)=' + MARKET_VOICE + '.');
   }
 
   const ALERT_SOUND_FILE = path.join(__dirname, '..', 'sfx', 'alertAOL.mp3');
@@ -92,11 +121,13 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
 
   let latestWeatherData = null;
   let latestWestMarineData = null;
+  let latestWestWind = null;
   let latestEastMarineData = null;
+  let latestEastWind = null;
 
-  let latestMainReport = 'Weather voice module online. No cached report yet.';
-  let latestWestMarineReport = 'West coast marine forecast is not cached yet.';
-  let latestEastMarineReport = 'East coast marine forecast is not cached yet.';
+  // Bumped once per broadcast so the deterministic narrative engines rotate
+  // their phrasing — pressing a brief repeatedly never sounds the same twice.
+  let briefSeed = 0;
 
   let lastWeatherUpdate = null;
   let isSpeaking = false;
@@ -116,17 +147,22 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
   // exit — otherwise a mid-sentence brief keeps talking after the app quits.
   let activeChild = null;
 
+  // The narrative engine already emits fully-spoken prose (no abbreviations),
+  // so this is mainly a whitespace tidy. The symbol replacements stay as a
+  // defensive net, but each abbreviation is anchored with a word boundary —
+  // without \b, a bare /ft/ turns "craft" into "cra feet" and /mph/ mangles
+  // anything containing it. (That was a real latent bug.)
   function cleanForSpeech(text) {
     return String(text)
       .replace(/%/g, ' percent')
-      .replace(/mph/g, ' miles per hour')
-      .replace(/kts/g, ' knots')
-      .replace(/ft/g, ' feet')
+      .replace(/\bmph\b/g, ' miles per hour')
+      .replace(/\bkts\b/g, ' knots')
+      .replace(/\bft\b/g, ' feet')
       .replace(/°F/g, ' degrees Fahrenheit')
       .replace(/°/g, ' degrees ')
-      .replace(/UV/g, ' U V ')
+      .replace(/\bUV\b/g, ' U V ')
       .split('W/m²').join(' watts per square meter')
-      .replace(/inHg/g, ' inches of mercury')
+      .replace(/\binHg\b/g, ' inches of mercury')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -167,147 +203,75 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
     return map[code] || 'unclassified weather';
   }
 
-  function degreesToCompass(deg) {
-    if (deg === null || deg === undefined || Number.isNaN(Number(deg))) {
-      return 'unknown direction';
-    }
+  // Reports are now built fresh at SPEAK time (see buildWeatherSegments) rather
+  // than at fetch time, so Lee can react to the same brief's Alex/Samantha facts
+  // and a per-press seed can rotate phrasing. The fetch layer just caches raw
+  // payloads. Time comes from each payload's own `current.time`, not a shared
+  // timestamp — that's what killed the old "forecast at an unknown time" race.
+  function tagToday(parsed) {
+    const current = (parsed && parsed.current) || {};
+    if (parsed && parsed.daily && current.time) parsed.daily._todayKey = current.time.slice(0, 10);
+    return parsed;
+  }
 
-    const dirs = [
-      'north',
-      'north northeast',
-      'northeast',
-      'east northeast',
-      'east',
-      'east southeast',
-      'southeast',
-      'south southeast',
-      'south',
-      'south southwest',
-      'southwest',
-      'west southwest',
-      'west',
-      'west northwest',
-      'northwest',
-      'north northwest'
+  // --- segment builders: each returns [{speaker,title,voice,rate,text}] -------
+  function seg(speaker, title, voice, rate, text) {
+    return { speaker, title, voice, rate, text: cleanForSpeech(text) };
+  }
+
+  function buildWeatherSegments(seed) {
+    const land = tagToday(latestWeatherData);
+    const inland = narrative.buildInlandBrief(land, weatherCodeToText((land.current || {}).weather_code));
+    const west = narrative.buildMarineBrief(WEST_AREA, latestWestMarineData, latestWestWind, { handoffTo: 'lee' });
+    const lee = narrative.buildLeeBrief(
+      EAST_AREA, latestEastMarineData, latestEastWind,
+      store.getSignals(),
+      { inland: inland.facts, west: west.facts },
+      seed
+    );
+    return [
+      seg('alex', 'INLAND WEATHER BRIEF', MAIN_VOICE, MAIN_RATE, inland.text),
+      seg('samantha', 'WEST COAST MARINE', COASTAL_VOICE, COASTAL_RATE, west.text),
+      seg('lee', 'EAST COAST MARINE', LEE_VOICE, LEE_RATE, lee.text)
     ];
-
-    const index = Math.round(Number(deg) / 22.5) % 16;
-    return dirs[index];
   }
 
-  function formatValue(value, fallback = 'unknown') {
-    return value === null || value === undefined || Number.isNaN(Number(value))
-      ? fallback
-      : value;
+  function buildNewsSegments(seed) {
+    const news = newscast.buildNewsBrief(store.getSignals(), seed);
+    return [seg('walter', 'CENTRAL FLORIDA NEWS', NEWS_VOICE, NEWS_RATE, news.text)];
   }
 
-  function numberToWords(num) {
-    const ones = [
-      'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
-      'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
-      'seventeen', 'eighteen', 'nineteen'
+  function buildMarketSegments(seed) {
+    const mkt = newscast.buildMarketBrief(store.getSignals(), seed);
+    return [seg('penny', 'MARKET DESK', MARKET_VOICE, MARKET_RATE, mkt.text)];
+  }
+
+  // The "total broadcast": weather, then news, then market, with brief spoken
+  // bridges so the desks hand off to each other like a real bulletin.
+  function buildTotalSegments(seed) {
+    const bridgeToNews = seg('alex', 'STAND BY', MAIN_VOICE, MAIN_RATE,
+      'That is your complete weather picture. Stay with us — the news desk is next.');
+    const bridgeToMarket = seg('walter', 'STAND BY', NEWS_VOICE, NEWS_RATE,
+      'And now, over to Penny at the market desk.');
+    return [
+      ...buildWeatherSegments(seed),
+      bridgeToNews,
+      ...buildNewsSegments(seed),
+      bridgeToMarket,
+      ...buildMarketSegments(seed)
     ];
-
-    const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty'];
-
-    const n = Number(num);
-
-    if (Number.isNaN(n)) return 'unknown';
-    if (n < 20) return ones[n];
-
-    const ten = Math.floor(n / 10);
-    const one = n % 10;
-
-    if (one === 0) return tens[ten];
-    return tens[ten] + ' ' + ones[one];
   }
 
-  function timeToSpeech(dateObj) {
-    if (!dateObj || Number.isNaN(dateObj.getTime())) return 'an unknown time';
-
-    let hours = dateObj.getHours();
-    const minutes = dateObj.getMinutes();
-    const suffix = hours >= 12 ? 'P M' : 'A M';
-
-    hours = hours % 12;
-    if (hours === 0) hours = 12;
-
-    const hourWords = numberToWords(hours);
-
-    if (minutes === 0) {
-      return hourWords + " o'clock " + suffix;
-    }
-
-    if (minutes < 10) {
-      return hourWords + ' oh ' + numberToWords(minutes) + ' ' + suffix;
-    }
-
-    return hourWords + ' ' + numberToWords(minutes) + ' ' + suffix;
+  function weatherDataReady() {
+    return !!(latestWeatherData && latestWestMarineData && latestEastMarineData);
   }
-
-  function buildMainReport(parsed) {
-    const current = parsed.current || {};
-    const daily = parsed.daily || {};
-    const spokenTime = lastWeatherUpdate ? timeToSpeech(lastWeatherUpdate) : 'an unknown time';
-
-    const conditionText = weatherCodeToText(current.weather_code);
-    const dayNightText = current.is_day ? 'daylight conditions are active' : 'night operations are active';
-    const todayHigh = daily.temperature_2m_max ? daily.temperature_2m_max[0] : 'unknown';
-    const todayLow = daily.temperature_2m_min ? daily.temperature_2m_min[0] : 'unknown';
-    const rainChance = daily.precipitation_probability_max ? daily.precipitation_probability_max[0] : 'unknown';
-
-    const report = `
-This is the forecast at ${spokenTime}.
-Current conditions in Clermont, Florida show ${conditionText}, and ${dayNightText}.
-Air temperature is ${formatValue(current.temperature_2m)} degrees Fahrenheit, with an apparent temperature of ${formatValue(current.apparent_temperature)} degrees Fahrenheit.
-Relative humidity is ${formatValue(current.relative_humidity_2m)} percent.
-Wind speed is ${formatValue(current.wind_speed_10m)} miles per hour from ${formatValue(current.wind_direction_10m)} degrees.
-Cloud cover is ${formatValue(current.cloud_cover)} percent, and visibility is ${formatValue(current.visibility)} feet.
-Today's projected high is ${todayHigh} degrees Fahrenheit, and the projected low is ${todayLow} degrees Fahrenheit.
-Maximum precipitation probability today is ${rainChance} percent.
-Now let's go to Samantha for your coastal forecast.
-    `;
-
-    return cleanForSpeech(report);
+  function newsDataReady() {
+    const s = store.getSignals();
+    return !!(s.news && s.news.headlines && s.news.headlines.length);
   }
-
-  function buildMarineReport(areaName, parsed) {
-    const current = parsed.current || {};
-    const hourly = parsed.hourly || {};
-    const spokenTime = lastWeatherUpdate ? timeToSpeech(lastWeatherUpdate) : 'an unknown time';
-
-    const seas = formatValue(current.wave_height);
-    const seasDirection = degreesToCompass(current.wave_direction);
-    const seasPeriod = formatValue(current.wave_period);
-
-    const windWaveHeight = formatValue(current.wind_wave_height);
-    const windWaveDirection = degreesToCompass(current.wind_wave_direction);
-    const windWavePeriod = formatValue(current.wind_wave_period);
-
-    const swellHeight = formatValue(current.swell_wave_height);
-    const swellDirection = degreesToCompass(current.swell_wave_direction);
-    const swellPeriod = formatValue(current.swell_wave_period);
-
-    const windSpeed = formatValue(current.wind_speed_10m);
-    const windDirection = degreesToCompass(current.wind_direction_10m);
-    const windGust = formatValue(current.wind_gusts_10m);
-
-    const nextSeas = hourly.wave_height ? formatValue(hourly.wave_height[1]) : 'unknown';
-    const nextWind = hourly.wind_speed_10m ? formatValue(hourly.wind_speed_10m[1]) : 'unknown';
-    const nextGust = hourly.wind_gusts_10m ? formatValue(hourly.wind_gusts_10m[1]) : 'unknown';
-
-    const report = `
-This is Samantha with your coastal forecast for ${areaName}.
-This is the forecast at ${spokenTime}.
-Seas are running ${seas} meters from the ${seasDirection}, with a dominant period of ${seasPeriod} seconds.
-Wind waves are ${windWaveHeight} meters from the ${windWaveDirection}, with a period of ${windWavePeriod} seconds.
-Primary swell is ${swellHeight} meters from the ${swellDirection}, with a swell period of ${swellPeriod} seconds.
-Winds are ${windSpeed} miles per hour from the ${windDirection}, with gusts up to ${windGust} miles per hour.
-Looking ahead to the next forecast step, seas trend near ${nextSeas} meters, with sustained winds near ${nextWind} miles per hour and gusts near ${nextGust} miles per hour.
-This concludes the coastal forecast for ${areaName}.
-    `;
-
-    return cleanForSpeech(report);
+  function marketDataReady() {
+    const s = store.getSignals();
+    return !!(s.market && s.market.assets && s.market.assets.length);
   }
 
   function fetchJson(url, onSuccess, onError) {
@@ -339,43 +303,78 @@ This concludes the coastal forecast for ${areaName}.
     req.setTimeout(8000, () => req.destroy());
   }
 
-  function refreshAllWeather() {
-    if (logBox) logBox.log('VOICE WX: REFRESHING CACHED WEATHER AND COASTAL BRIEF...');
+  // Promise wrapper around the raw fetchJson so a marine report can wait on BOTH
+  // its wave data (marine endpoint) and its wind data (forecast endpoint).
+  function fetchJsonP(url) {
+    return new Promise((resolve, reject) => fetchJson(url, resolve, reject));
+  }
 
-    const landUrl =
-      'https://api.open-meteo.com/v1/forecast' +
+  function buildLandUrl() {
+    return 'https://api.open-meteo.com/v1/forecast' +
       '?latitude=' + LAND_LAT +
       '&longitude=' + LAND_LON +
       '&timezone=America%2FNew_York' +
       '&temperature_unit=fahrenheit' +
       '&wind_speed_unit=mph' +
-      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,visibility,is_day' +
-      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max';
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,' +
+      'precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,' +
+      'wind_gusts_10m,visibility,surface_pressure,pressure_msl,uv_index,cape,is_day' +
+      '&hourly=pressure_msl,precipitation_probability,temperature_2m' +
+      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,' +
+      'sunrise,sunset,daylight_duration,uv_index_max,wind_gusts_10m_max,wind_direction_10m_dominant' +
+      // past_days gives us yesterday's daylight for the "X minutes longer" line
+      '&past_days=1&forecast_days=2';
+  }
 
-    const westMarineUrl =
-      'https://marine-api.open-meteo.com/v1/marine' +
-      '?latitude=' + WEST_COAST_LAT +
-      '&longitude=' + WEST_COAST_LON +
+  // Waves, swell, sea-surface temperature and surface current — the marine
+  // endpoint has NO wind (it returns nulls), so wind comes from buildWindUrl.
+  function buildMarineWaveUrl(lat, lon) {
+    return 'https://marine-api.open-meteo.com/v1/marine' +
+      '?latitude=' + lat +
+      '&longitude=' + lon +
+      '&timezone=America%2FNew_York' +
+      '&temperature_unit=fahrenheit' +
+      '&current=wave_height,wave_direction,wave_period,wind_wave_height,wind_wave_direction,' +
+      'wind_wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,' +
+      'sea_surface_temperature,ocean_current_velocity' +
+      '&hourly=wave_height';
+  }
+
+  // Wind for an offshore point — pulled from the regular forecast API, since
+  // the marine API simply doesn't carry wind variables.
+  function buildWindUrl(lat, lon) {
+    return 'https://api.open-meteo.com/v1/forecast' +
+      '?latitude=' + lat +
+      '&longitude=' + lon +
       '&timezone=America%2FNew_York' +
       '&wind_speed_unit=mph' +
-      '&current=wave_height,wave_direction,wave_period,wind_wave_height,wind_wave_direction,wind_wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
-      '&hourly=wave_height,wind_speed_10m,wind_gusts_10m';
+      '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m';
+  }
 
-    const eastMarineUrl =
-      'https://marine-api.open-meteo.com/v1/marine' +
-      '?latitude=' + EAST_COAST_LAT +
-      '&longitude=' + EAST_COAST_LON +
-      '&timezone=America%2FNew_York' +
-      '&wind_speed_unit=mph' +
-      '&current=wave_height,wave_direction,wave_period,wind_wave_height,wind_wave_direction,wind_wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
-      '&hourly=wave_height,wind_speed_10m,wind_gusts_10m';
+  // Caches BOTH wave data (marine endpoint) and wind data (forecast endpoint)
+  // for a coast — wind lives on the forecast API because the marine one has none.
+  function refreshCoast(label, lat, lon, onReady) {
+    Promise.all([
+      fetchJsonP(buildMarineWaveUrl(lat, lon)),
+      fetchJsonP(buildWindUrl(lat, lon))
+    ])
+      .then(([waves, wind]) => {
+        onReady(waves, wind);
+        if (logBox) logBox.log('VOICE WX: ' + label + ' MARINE CACHE READY.');
+      })
+      .catch(() => {
+        if (logBox) logBox.log('VOICE WX ERROR: ' + label + ' MARINE FETCH FAILED.');
+      });
+  }
+
+  function refreshAllWeather() {
+    if (logBox) logBox.log('VOICE WX: REFRESHING CACHED WEATHER AND COASTAL DATA...');
 
     fetchJson(
-      landUrl,
+      buildLandUrl(),
       (parsed) => {
         latestWeatherData = parsed;
         lastWeatherUpdate = new Date();
-        latestMainReport = buildMainReport(parsed);
         if (logBox) logBox.log('VOICE WX: LAND WEATHER CACHE READY.');
       },
       () => {
@@ -383,35 +382,15 @@ This concludes the coastal forecast for ${areaName}.
       }
     );
 
-    fetchJson(
-      westMarineUrl,
-      (parsed) => {
-        latestWestMarineData = parsed;
-        latestWestMarineReport = buildMarineReport(
-          "the Gulf waters off Saint Petersburg on Florida's west coast",
-          parsed
-        );
-        if (logBox) logBox.log('VOICE WX: WEST COAST MARINE CACHE READY.');
-      },
-      () => {
-        if (logBox) logBox.log('VOICE WX ERROR: WEST COAST MARINE FETCH FAILED.');
-      }
-    );
+    refreshCoast('WEST COAST', WEST_COAST_LAT, WEST_COAST_LON, (waves, wind) => {
+      latestWestMarineData = waves;
+      latestWestWind = wind;
+    });
 
-    fetchJson(
-      eastMarineUrl,
-      (parsed) => {
-        latestEastMarineData = parsed;
-        latestEastMarineReport = buildMarineReport(
-          "the Atlantic waters off Daytona Beach on Florida's east coast",
-          parsed
-        );
-        if (logBox) logBox.log('VOICE WX: EAST COAST MARINE CACHE READY.');
-      },
-      () => {
-        if (logBox) logBox.log('VOICE WX ERROR: EAST COAST MARINE FETCH FAILED.');
-      }
-    );
+    refreshCoast('EAST COAST', EAST_COAST_LAT, EAST_COAST_LON, (waves, wind) => {
+      latestEastMarineData = waves;
+      latestEastWind = wind;
+    });
   }
 
   // The segment currently being played, so unmuting can re-speak it from the
@@ -575,129 +554,132 @@ This concludes the coastal forecast for ${areaName}.
     });
   }
 
-  function speakLatestBrief() {
+  // Walk a list of segments in order, advancing on each `say` close, aborting
+  // the whole run if one segment errors. Generic over any broadcast.
+  function runChain(segments, i, onAllDone) {
+    if (i >= segments.length) { onAllDone(); return; }
+    const s = segments[i];
+    runSegment(s.speaker, s.title, s.voice, s.rate, s.text, (err) => {
+      if (err) {
+        isSpeaking = false;
+        if (avatarTranscript) avatarTranscript.abortTyping();
+        restoreRadio();
+        if (logBox) logBox.log('VOICE WX ERROR: SAY FAILED (' + s.title + ') - ' + err.message);
+        return;
+      }
+      runChain(segments, i + 1, onAllDone);
+    });
+  }
+
+  // Duck the music while any broadcast talks, restore it after (only if WE
+  // paused it). Null-safe if the radio isn't wired.
+  function duckRadio() {
+    if (radioControls && typeof radioControls.duckForBroadcast === 'function') {
+      try { radioControls.duckForBroadcast(); } catch (_) {}
+    }
+  }
+  function restoreRadio() {
+    if (radioControls && typeof radioControls.unduckAfterBroadcast === 'function') {
+      try { radioControls.unduckAfterBroadcast(); } catch (_) {}
+    }
+  }
+
+  // The one true broadcast runner: shared alert tone, transcript reset, radio
+  // ducking, and the segment chain. Every broadcast ([B]/[I]/[K]/[T]) goes
+  // through here, so audio coordination and mute work identically for all.
+  function playBroadcast(label, buildSegments, isReady, readyMsg) {
     if (isSpeaking || isAlertSoundPlaying) {
-      if (logBox) logBox.log('VOICE WX: BRIEF ALREADY IN PROGRESS.');
+      if (logBox) logBox.log('VOICE WX: BROADCAST ALREADY IN PROGRESS.');
       return;
     }
-
     if (externalAudioActive) {
       if (logBox) logBox.log('VOICE WX: HOLD - HOURLY CHIME IS RINGING.');
       return;
     }
+    if (!isReady()) {
+      if (logBox) logBox.log('VOICE WX: ' + readyMsg);
+      return;
+    }
 
-    if (!latestWeatherData || !latestWestMarineData || !latestEastMarineData) {
-      if (logBox) logBox.log('VOICE WX: NO FULL CACHED REPORT YET. PLEASE WAIT.');
+    let segments;
+    try {
+      segments = buildSegments(++briefSeed);
+    } catch (buildErr) {
+      if (logBox) logBox.log('VOICE WX ERROR: COULD NOT BUILD ' + label + ' - ' + buildErr.message);
+      return;
+    }
+    if (!segments || !segments.length) {
+      if (logBox) logBox.log('VOICE WX: NOTHING TO SAY FOR ' + label + '.');
       return;
     }
 
     isAlertSoundPlaying = true;
-
-    if (logBox) {
-      logBox.log('VOICE WX: PLAYING ALERT TONE BEFORE FULL BRIEF.');
-    }
+    duckRadio();
+    if (logBox) logBox.log('VOICE WX: ' + label + ' - ALERT TONE.');
 
     playAlertSound((soundErr) => {
       isAlertSoundPlaying = false;
-
-      if (soundErr) {
-        if (logBox) {
-          logBox.log('VOICE WX ERROR: ALERT SOUND FAILED - ' + soundErr.message);
-          logBox.log('VOICE WX: CONTINUING WITHOUT ALERT SOUND.');
-        }
+      if (soundErr && logBox) {
+        logBox.log('VOICE WX ERROR: ALERT SOUND FAILED - ' + soundErr.message);
+        logBox.log('VOICE WX: CONTINUING WITHOUT ALERT SOUND.');
       }
 
       setTimeout(() => {
-        if (isSpeaking) {
-          return;
-        }
-
+        if (isSpeaking) return;
         isSpeaking = true;
-
-        if (avatarTranscript) {
-          avatarTranscript.clearTranscriptForNewSession();
-        }
-
-        if (logBox) {
-          const stamp = lastWeatherUpdate ? lastWeatherUpdate.toLocaleTimeString() : 'UNKNOWN';
-          logBox.log('VOICE WX: SPEAKING FULL WEATHER AND COASTAL BRIEF FROM ' + stamp + '.');
-        }
+        if (avatarTranscript) avatarTranscript.clearTranscriptForNewSession();
+        if (logBox) logBox.log('VOICE WX: SPEAKING ' + label + '.');
 
         setTimeout(() => {
-          runSegment(
-            'alex',
-            'INLAND WEATHER BRIEF',
-            MAIN_VOICE,
-            MAIN_RATE,
-            latestMainReport,
-            (mainErr) => {
-              if (mainErr) {
-                isSpeaking = false;
-                if (avatarTranscript) avatarTranscript.abortTyping();
-                if (logBox) logBox.log('VOICE WX ERROR: MAIN SAY COMMAND FAILED - ' + mainErr.message);
-                return;
-              }
-
-              runSegment(
-                'samantha',
-                'WEST COAST MARINE',
-                COASTAL_VOICE,
-                COASTAL_RATE,
-                latestWestMarineReport,
-                (westErr) => {
-                  if (westErr) {
-                    isSpeaking = false;
-                    if (avatarTranscript) avatarTranscript.abortTyping();
-                    if (logBox) logBox.log('VOICE WX ERROR: WEST COAST SAY COMMAND FAILED - ' + westErr.message);
-                    return;
-                  }
-
-                  runSegment(
-                    'samantha',
-                    'EAST COAST MARINE',
-                    COASTAL_VOICE,
-                    COASTAL_RATE,
-                    latestEastMarineReport,
-                    (eastErr) => {
-                      isSpeaking = false;
-
-                      if (eastErr) {
-                        if (avatarTranscript) avatarTranscript.abortTyping();
-                        if (logBox) logBox.log('VOICE WX ERROR: EAST COAST SAY COMMAND FAILED - ' + eastErr.message);
-                        return;
-                      }
-
-                      if (avatarTranscript) {
-                        avatarTranscript.endBroadcast();
-                      }
-
-                      if (logBox) logBox.log('VOICE WX: FULL BRIEF COMPLETE.');
-                    }
-                  );
-                }
-              );
-            }
-          );
+          runChain(segments, 0, () => {
+            isSpeaking = false;
+            restoreRadio();
+            if (avatarTranscript) avatarTranscript.endBroadcast();
+            if (logBox) logBox.log('VOICE WX: ' + label + ' COMPLETE.');
+          });
         }, 450);
       }, ALERT_SOUND_DELAY_MS);
     });
   }
 
-  screen.key(['b', 'B'], () => {
-    // First press starts the brief; a press while it's running mutes/unmutes
-    // the audio without stopping the on-screen transcript.
-    if (isSpeaking || isAlertSoundPlaying) {
-      toggleMute();
-    } else {
-      speakLatestBrief();
-    }
-  });
+  function speakLatestBrief() {
+    playBroadcast('WEATHER BRIEF', buildWeatherSegments, weatherDataReady,
+      'NO FULL WEATHER DATA YET. PLEASE WAIT.');
+  }
+  function speakNews() {
+    playBroadcast('NEWS BRIEF', buildNewsSegments, newsDataReady,
+      'NO NEWS FEED CACHED YET. PLEASE WAIT.');
+  }
+  function speakMarket() {
+    playBroadcast('MARKET BRIEF', buildMarketSegments, marketDataReady,
+      'NO MARKET DATA CACHED YET. PLEASE WAIT.');
+  }
+  function speakTotal() {
+    playBroadcast('TOTAL BROADCAST', buildTotalSegments, weatherDataReady,
+      'NO FULL WEATHER DATA YET. PLEASE WAIT.');
+  }
+
+  // Each broadcast key: starts that broadcast, or — if one is already running —
+  // toggles mute (only one broadcast plays at a time, so any key mutes it).
+  function bindBroadcastKey(keys, starter) {
+    screen.key(keys, () => {
+      if (isSpeaking || isAlertSoundPlaying) toggleMute();
+      else starter();
+    });
+  }
+  bindBroadcastKey(['b', 'B'], speakLatestBrief); // weather
+  bindBroadcastKey(['i', 'I'], speakNews);        // Central Florida news
+  bindBroadcastKey(['k', 'K'], speakMarket);      // market desk
+  bindBroadcastKey(['t', 'T'], speakTotal);       // full bulletin
 
   refreshAllWeather();
   setInterval(refreshAllWeather, WEATHER_REFRESH_MS);
 
   return {
     speakLatestBrief,
+    speakNews,
+    speakMarket,
+    speakTotal,
     refreshAllWeather,
     stop,
     isBusy,
