@@ -4,8 +4,8 @@ A full-screen **terminal dashboard** for macOS, styled like a tactical command
 console. It runs entirely in your terminal window and shows a wall of live
 information at a glance: weather, earthquakes, weather alerts, the crypto
 market, aircraft overhead, world clocks, a cast of animated voice anchors that
-read the data out loud, a living braille "signal core" avatar that *renders the
-real data*, and a built-in radio playing original music.
+read the data out loud, a live thermal map of Florida, an always-on braille sky
+that animates the real weather, and a built-in radio playing original music.
 
 Built with [`blessed`](https://github.com/chjj/blessed) and
 [`blessed-contrib`](https://github.com/yaronn/blessed-contrib) on a 12×12 grid.
@@ -19,11 +19,12 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   stacked top to bottom:
   - a **forecast header** (current temp, feels-like, wind + gusts, UV, rain
     chance, humidity, dew point, today's high/low, cloud, visibility, pressure)
-  - an **hourly strip** — the next 14 hours of temperature, rain chance, and
-    cloud cover, each colour-coded
-  - a **full-width braille heat map of Florida** with every city drawn as a dot
-    coloured by its live temperature, plus aircraft overhead as ▲ markers
-  - a **temperature colour scale** and a **statewide hot/cool ranking**
+  - an **hourly strip** — the next several hours of temperature, rain chance,
+    and cloud cover, each colour-coded
+  - a **live thermal map of Florida** — the whole state rendered as a glowing
+    temperature field interpolated from ~23 city sensors, with a temperature
+    legend down the side (home-base **Clermont** is named in the header above)
+  - a **statewide hot/cool ranking** of cities
 - **Signal feed** — a one-glance summary line for every live system: the
   strongest earthquake, active FL alerts, Bitcoin + the day's biggest market
   mover, and the aircraft count overhead
