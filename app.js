@@ -139,7 +139,7 @@ screen.on('keypress', (ch, key) => {
 });
 
 grid.set(11, 0, 1, 12, blessed.box, {
-  content: ' [P] PLAY/PAUSE  [N] NEXT  [B] WEATHER  [I] NEWS  [K] MARKET  [T] TOTAL  [1-5] AVATAR  [C] CHIME  [M] MATRIX  [ESC] EXIT ',
+  content: ' [P] PLAY/PAUSE  [N] NEXT  [B] WEATHER  [I] NEWS  [K] MARKET  [T] TOTAL  [C] CHIME  [M] MATRIX  [ESC] EXIT ',
   style: { fg: 'black', bg: 'cyan' }
 });
 
@@ -186,7 +186,7 @@ function checkTerminalSize() {
 logBox.log('SYSTEM ONLINE...');
 logBox.log('GRID ALIGNMENT PERFECTED');
 logBox.log('SECURE RADIO ARMED - LOCAL MUSIC MOUNTED');
-logBox.log('AUX AVATAR MODULE ONLINE');
+logBox.log('LIVE SKY MODULE ONLINE - WEATHER-DRIVEN BRAILLE SCENE');
 logBox.log('VOICE WX MODULE ARMED - PRESS B FOR WEATHER BRIEF');
 logBox.log('MARKET WATCH ARMED - COINGECKO LIVE');
 logBox.log('SEISMIC MODULE ARMED - USGS GLOBAL FEED ACTIVE');

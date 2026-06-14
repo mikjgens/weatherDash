@@ -54,12 +54,14 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   Press the same key again while it's playing to mute/unmute (a `[MUTED]` tag
   shows on the transcript panel). The radio automatically ducks while anyone's
   talking, then comes back when they're done.
-- **Signal-core avatar** — a minimal **negative-space robot face** in braille:
-  a thin screen frame with simple expressive eyes and a mouth floating in empty
-  space. When an anchor speaks, the mouth opens to the voice and the face tints
-  to that anchor's colour; live weather subtly drives its idle motion. Press
-  **1–6** to swap it for alternate visualizers (robot, 3D torus, orbiting
-  system, DNA helix, warp, swarm).
+- **Live Sky** — an always-on braille animation of the sky over Clermont that
+  changes itself to match the real weather and the time of day: a sun with
+  turning rays by day, a crescent moon and twinkling stars by night, drifting
+  clouds when it's cloudy, falling rain (tilted by the wind) when it rains, a
+  flashing lightning bolt in a thunderstorm, drifting flakes when it snows, and
+  haze when it's foggy. A one-line caption names the condition and temperature.
+  It picks the scene from a simple logic tree on the weather code, so it's
+  lightweight and just runs on its own — no keys, no menu.
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — plays original music from the `music/` folder
@@ -110,7 +112,6 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `I` | **Central Florida news** broadcast (Walter) |
 | `K` | **Market** broadcast (Penny) |
 | `T` | **Total** broadcast — weather, news, and market back to back |
-| `1`–`5` | Switch the avatar visualizer (torus / orbit / helix / warp / swarm) |
 | `C` | Toggle the hourly chime on / off |
 | `M` | Toggle the matrix screensaver |
 | `Esc` / `q` / `Ctrl-C` | Exit |

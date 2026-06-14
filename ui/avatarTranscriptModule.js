@@ -1,5 +1,5 @@
 const blessed = require('blessed');
-const createAvatarAnimationModule = require('./avatarAnimationModule');
+const createWeatherSceneModule = require('./weatherSceneModule');
 const store = require('../core/store');
 
 function createAvatarTranscriptModule(parentBox, screen) {
@@ -16,7 +16,11 @@ function createAvatarTranscriptModule(parentBox, screen) {
     }
   });
 
-  const avatar = createAvatarAnimationModule(shellBox, screen);
+  // The left pane is now an always-on LIVE SKY weather scene (replaces the old
+  // talking-head + idle-visualizer avatar). It runs autonomously off the weather
+  // signal; the setSpeaker/setTalking/reset verbs below are kept as no-ops so the
+  // broadcast plumbing is unchanged.
+  const avatar = createWeatherSceneModule(shellBox, screen);
 
   const transcriptBox = blessed.box({
     parent: shellBox,
