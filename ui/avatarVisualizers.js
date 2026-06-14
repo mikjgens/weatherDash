@@ -251,6 +251,49 @@ function makeCore() {
 
 // Mecha is mode 1 (the default) — the robot face is the avatar; the rest are
 // alternate idle "daydreams" you can switch to with the number keys.
-const IDLE_FACTORIES = [makeMecha, makeTorus, makeOrbit, makeHelix, makeWarp, makeSwarm];
+// ----- ROBOT: a minimal vertical-rectangle robot face -----------------------
+// The opposite of the dense mecha — negative space IS the face. Just a thin
+// frame and simple expressive eyes + mouth floating in mostly-empty space, so
+// it's a few hundred dots (light enough not to bog the terminal). Per-anchor
+// emotion; the mouth opens with the speech envelope.
+function makeRobot() {
+  const EMO = { alex: 'neutral', samantha: 'happy', lee: 'wild', walter: 'stern', penny: 'happy' };
+  return {
+    name: 'ROBOT', threshold: 0.4,
+    draw(cv, frame, opts) {
+      const emo = EMO[(opts && opts.character)] || 'calm';
+      const talk = opts && typeof opts.talk === 'number' ? opts.talk : 0;
+      const PW = cv.pw, PH = cv.ph, cx = PW / 2;
+      cv.clear();
+      const x0 = Math.round(PW * 0.16), x1 = Math.round(PW * 0.84), y0 = Math.round(PH * 0.16), y1 = Math.round(PH * 0.84);
+      // thin frame (interior stays empty — negative space)
+      cv.line(x0, y0, x1, y0, 0.9); cv.line(x0, y1, x1, y1, 0.9);
+      cv.line(x0, y0, x0, y1, 0.9); cv.line(x1, y0, x1, y1, 0.9);
+      // short corner ticks for a "screen" feel
+      [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]].forEach(([x, y, sx, sy]) => { cv.line(x, y, x + sx * 4, y, 1); cv.line(x, y, x, y + sy * 4, 1); });
 
-module.exports = { IDLE_FACTORIES, makeMecha, makeCore };
+      const eyeY = Math.round(PH * 0.42), eDx = Math.round(PW * 0.16), er = Math.round(PW * 0.10);
+      const blink = (frame % 75) < 3;
+      for (const s of [-1, 1]) {
+        const ex = cx + s * eDx;
+        if (blink) { cv.line(ex - er, eyeY, ex + er, eyeY, 1); continue; }
+        if (emo === 'happy') { for (let x = -er; x <= er; x++) cv.set(ex + x, eyeY - (er * 0.6 - (x * x) / (er * 1.6)), 1); }       // ^ arc
+        else if (emo === 'stern') { cv.line(ex - er, eyeY + 1, ex + er, eyeY + 1, 1); cv.line(ex - er, eyeY - er, ex + er, eyeY - 2, 1); } // slit + angry brow
+        else if (emo === 'wild') { cv.strokeEllipse(ex, eyeY, er, er, 1, 1); cv.set(ex, eyeY, 1); }                                  // wide round
+        else if (emo === 'calm') { cv.line(ex - er, eyeY, ex + er, eyeY, 1); }                                                       // resting dash
+        else { cv.strokeEllipse(ex, eyeY, er * 0.7, er * 0.85, 1, 1); }                                                              // neutral
+      }
+
+      const mY = Math.round(PH * 0.62), mw = Math.round(PW * 0.18);
+      if (talk > 0.06) { const o = Math.max(2, talk * PH * 0.045); cv.strokeEllipse(cx, mY, mw, o, 1, 1); }
+      else if (emo === 'happy') { for (let x = -mw; x <= mw; x++) cv.set(cx + x, mY - ((x * x) / (mw * 2.2)) + mw * 0.4, 1); }       // smile
+      else if (emo === 'stern') { cv.line(cx - mw, mY + 1, cx + mw, mY + 1, 1); }
+      else if (emo === 'wild') { cv.strokeEllipse(cx, mY, mw * 0.7, mw * 0.55, 1, 1); }
+      else { cv.line(cx - mw * 0.7, mY, cx + mw * 0.7, mY, 1); }
+    }
+  };
+}
+
+const IDLE_FACTORIES = [makeRobot, makeTorus, makeOrbit, makeHelix, makeWarp, makeSwarm];
+
+module.exports = { IDLE_FACTORIES, makeRobot };
