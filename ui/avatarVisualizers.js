@@ -156,6 +156,71 @@ function makeSwarm() {
 // with the voice, concentric energy rings that pulse with the speech envelope,
 // rotating spokes, over a churning data weave that fills the whole panel. The
 // host tints it to the speaking anchor's color. Reads as a real AI vocalizing.
+// ----- MECHA: a Japanese-robot AI face that fills the panel ------------------
+// A dense braille mecha head (V-fin crest, twin scanning camera eyes, forehead
+// gem, vented respirator mouth, collar) over a solid hatched-armor fill so the
+// whole panel reads as a wall of braille. Idle: eyes scan, grille at rest.
+// Speaking: the mouth grille pulses with the talk envelope, eyes intensify.
+function makeMecha() {
+  return {
+    name: 'MECHA', threshold: 0.42,
+    draw(cv, frame, opts) {
+      const talk = opts && typeof opts.talk === 'number' ? opts.talk : 0;
+      const PW = cv.pw, PH = cv.ph, cx = PW / 2, t = frame, W = PW * 0.45;
+      const headTop = Math.round(PH * 0.13), headBot = Math.round(PH * 0.76);
+      cv.clear();
+
+      function inHead(x, y) {
+        if (y < headTop || y > headBot) return false;
+        const ty = y > headBot - 18 ? (headBot - y) / 18 : 1;
+        let halfW = (y < headTop + 6 ? W * (0.7 + 0.3 * (y - headTop) / 6) : W);
+        if (y > headBot - 18) halfW *= (0.55 + 0.45 * ty);
+        return Math.abs(x - cx) < halfW;
+      }
+
+      // solid hatched armor fill (the wall)
+      for (let y = headTop; y <= headBot; y++) {
+        for (let x = cx - W; x <= cx + W; x++) {
+          if (inHead(x, y)) {
+            let base = (y % 2 === 0) ? 0.46 : 0.40;
+            if (((x + cx) | 0) % 6 === 0) base = Math.max(base, 0.5);
+            cv.set(x, y, base);
+          }
+        }
+      }
+      // V-fin crest
+      for (let y = 0; y < headTop + 4; y++) { const w = Math.max(0, (y / (headTop + 4)) * 3); for (let x = cx - w; x <= cx + w; x++) cv.set(x, y, 1); }
+      cv.line(cx - 2, headTop, cx - W * 0.7, headTop - 9, 1); cv.line(cx - W * 0.7, headTop - 9, cx - W * 0.5, headTop + 3, 1);
+      cv.line(cx + 2, headTop, cx + W * 0.7, headTop - 9, 1); cv.line(cx + W * 0.7, headTop - 9, cx + W * 0.5, headTop + 3, 1);
+      // head outline
+      const P = [[cx - W, headTop + 6], [cx - W * 0.7, headTop], [cx + W * 0.7, headTop], [cx + W, headTop + 6], [cx + W, headBot - 18], [cx + W * 0.55, headBot], [cx - W * 0.55, headBot], [cx - W, headBot - 18]];
+      for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; cv.line(a[0], a[1], b[0], b[1], 1); }
+      // forehead gem
+      const gy = headTop + 12; for (let dy = -5; dy <= 5; dy++) { const w = 5 - Math.abs(dy); for (let dx = -w; dx <= w; dx++) cv.set(cx + dx, gy + dy, Math.abs(dy) < 2 ? 1 : 0.7); }
+      // brow bar
+      const browY = headTop + 20; cv.line(cx - W * 0.85, browY, cx + W * 0.85, browY, 1); cv.line(cx - W * 0.85, browY + 1, cx + W * 0.85, browY + 1, 1);
+      // twin camera eyes with moving scan slit; glow brighter while speaking
+      const eyeY = headTop + 30, ew = W * 0.30, eh = 6, scan = Math.sin(t * 0.25);
+      const eyeV = 0.85 + talk * 0.15;
+      for (const sgn of [-1, 1]) {
+        const ex = cx + sgn * W * 0.46;
+        for (let yy = -eh; yy <= eh; yy++) for (let xx = -ew; xx <= ew; xx++) cv.set(ex + xx + (yy / eh) * sgn * 3, eyeY + yy, eyeV);
+        const sxp = ex + scan * ew; for (let yy = -eh; yy <= eh; yy++) cv.set(sxp + (yy / eh) * sgn * 3, eyeY + yy, 0); // dark scan slit
+      }
+      // nose ridge
+      cv.line(cx, eyeY + 8, cx, headBot - 26, 1);
+      // cheek vents (dark slits over armor)
+      for (let i = 0; i < 3; i++) { const vy = eyeY + 13 + i * 5; cv.line(cx - W * 0.92, vy, cx - W * 0.5, vy - 2, 0); cv.line(cx + W * 0.5, vy - 2, cx + W * 0.92, vy, 0); }
+      // respirator mouth grille — bars pulse with the voice
+      const my = headBot - 20, bars = 7, bw = W * 0.95;
+      for (let yy = -12; yy <= 12; yy++) for (let xx = -bw / 2 - 2; xx <= bw / 2 + 2; xx++) cv.set(cx + xx, my + yy, 0.5);
+      for (let i = 0; i < bars; i++) { const bx = cx - bw / 2 + i * (bw / (bars - 1)); const amp = talk > 0.05 ? 2 + talk * 9 * Math.abs(Math.sin(t * 0.5 + i * 0.7)) : 3; for (let yy = -amp; yy <= amp; yy++) cv.set(bx, my + yy, 1); }
+      // neck / collar bands (fill the bottom)
+      for (let i = 0; i < 3; i++) { const ny = headBot + 3 + i * 6; for (let yy = 0; yy < 3; yy++) for (let x = cx - W * 0.5 + i * 3; x <= cx + W * 0.5 - i * 3; x++) cv.set(x, ny + yy, yy === 0 ? 1 : 0.5); }
+    }
+  };
+}
+
 function makeCore() {
   return {
     name: 'CORE', threshold: 0.55,
@@ -184,6 +249,8 @@ function makeCore() {
   };
 }
 
-const IDLE_FACTORIES = [makeTorus, makeOrbit, makeHelix, makeWarp, makeSwarm];
+// Mecha is mode 1 (the default) — the robot face is the avatar; the rest are
+// alternate idle "daydreams" you can switch to with the number keys.
+const IDLE_FACTORIES = [makeMecha, makeTorus, makeOrbit, makeHelix, makeWarp, makeSwarm];
 
-module.exports = { IDLE_FACTORIES, makeCore };
+module.exports = { IDLE_FACTORIES, makeMecha, makeCore };
