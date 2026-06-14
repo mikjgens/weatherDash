@@ -1,6 +1,6 @@
 # weatherDash — Implementation & Roadmap Guide
 
-_Last updated: 2026-06-14._
+_Last updated: 2026-06-15._
 
 This is the living status + roadmap for the project. It documents **where the code actually is today** and a **prioritized, realistic plan** for what's next. For day-to-day working conventions (run/verify, theme, fetch idiom, gotchas), see [CLAUDE.md](CLAUDE.md) — this guide does not repeat them.
 
@@ -42,7 +42,7 @@ Done 2026-06-14:
 - **Global crash net** — `app.js` installs `uncaughtException` / `unhandledRejection` handlers that log to the intel feed and keep running, so a single bad render frame can't take down the whole dashboard. This was the main cause of "sometimes it loads broken / not at all."
 - **Per-panel frame guards** — every module's paint loop (seismic, alerts, market, radar, clock, Florida telemetry) is wrapped in its own try/catch, so one bad frame skips instead of dropping that panel until its next tick.
 - **Resize-safe seismic map & clock** — `blessed-contrib` canvas widgets (`contrib.map`, `contrib.lcd`) size their canvas once on `attach` and never rebuild. Both now rebuild on a debounced `screen.on('resize')`. See [CLAUDE.md](CLAUDE.md) → "Known gotchas".
-- **Minimum-size guard** — below ~180×50 the dashboard shows a full-screen "enlarge terminal" overlay instead of a cramped, broken layout (`checkTerminalSize()` in `app.js`).
+- **Minimum-size guard** — below **200×54** the dashboard shows a full-screen "enlarge terminal" overlay instead of a cramped, broken layout (`checkTerminalSize()` in `app.js`).
 - **Clean audio shutdown** — the voice module tracks its active `say`/`afplay` child and exposes `stop()`, which `app.js` calls on exit so a brief stops talking when you quit.
 - **Dead code removed** — `ui/map.js` and `ui/auxiliaryModule.js` (never imported) deleted.
 - **Hygiene** — `.env.example` now states no env vars are required; `package.json` gained a `start` script and a description; macOS `.DS_Store` files untracked and ignored.
@@ -60,7 +60,7 @@ Done 2026-06-14:
 
 ### Full-screen + living avatar (added 2026-06-14)
 
-- **Full-screen target 271×75** — `app.js` now forces `\x1b[8;75;271t` (was 200×56) for a set-and-forget full-screen console; the min-size overlay threshold moved to 200×54. The 12×12 grid is fractional so panels scale up automatically; per-panel content centering on the larger canvas is a future polish item (needs eyes on the screen).
+- **Full-screen target 271×75 (aspirational — see the 2026-06-15 correction below)** — `app.js` requests `\x1b[8;75;271t` (was 200×56) for a set-and-forget full-screen console; the min-size overlay threshold moved to 200×54. The 12×12 grid is fractional so panels scale up automatically. **Caveat discovered 2026-06-15:** that resize escape is *ignored* by terminals that are already full-screen / mirrored to a TV, so the app commonly runs at the terminal's native size (e.g. 213×66), not 271×75 — content must therefore size to each box's real width (now done; see below).
 - **LIVE SKY weather scene** ([ui/brailleCanvas.js](ui/brailleCanvas.js), [ui/weatherSceneModule.js](ui/weatherSceneModule.js)) — **replaced the talking-avatar + idle-visualizer experiment** (deleted `avatarAnimationModule.js` + `avatarVisualizers.js`), which "wasn't hitting." Now one always-on braille animation that morphs to the live weather + day/night via a logic tree on the WMO `weather_code`: sun/rays by day, crescent moon + stars by night, drifting clouds, wind-tilted rain, lightning + flash for storms, snow, fog, and a calibrating scan before the first data. Bounded particle counts + ~8 fps so it never bogs the dashboard; null-safe; caption names the condition + temp. No keys — fully autonomous. Build/verify braille by rendering each scene to stdout and looking at it. _(Lesson reinforced across many avatar attempts: pick a genuinely striking, simple visual and verify it by eye.)_
 - **Density pass + rate-limit fix (from a full-screen screenshot).** Fixed the HTTP 429 storm on the FL heat map (23 cities × ~15 hourly vars blew open-meteo's variable-billed daily quota → cities went dark): all-city dots now use a cheap `current=temperature_2m`, only Clermont pulls the rich hourly payload for LOCAL TELEMETRY (~95% less cost). Fixed `VIS` units (meters→miles, was mislabeled FT). Market shows all 6 assets at once (was paging 3). Avatar face enlarged to fill its box.
 - **Density pass — filling the dead space at 271×75:**
@@ -70,11 +70,21 @@ Done 2026-06-14:
   - **MARKET** shows all 6 assets; **avatar** face enlarged; **LOCAL TELEMETRY** Clermont-focused + compass/comfort.
 - **Still open:** the sparse top "LOCAL (24H)" panel; deeper per-panel density. Build by rendering to text and looking.
 
+### Responsive layout / overflow fixes (added 2026-06-15)
+
+Triggered by a screenshot at the **real** fullscreen size (213×66, not the requested 271×75 — the resize escape is ignored when mirrored to a TV). Panels budgeted for 271 were clipping content. Fix: **size every packed column/field to its box's actual width, not a 271-derived constant.** Verified by headless render at **both** 213×66 and 271×75 (read `screen.lines`, strip tags, assert visible width ≤ inner width).
+
+- **FL THEATER** ([ui/floridaMap.js](ui/floridaMap.js)) — `buildForecastHeader(innerWidth)` packs field tokens into as many lines as fit; `buildHourlyStrip(innerWidth)` derives its column count from width; the braille map shrank ~0.75 (130×68) and is now **centred** (was oversized/full-width).
+- **Radar** ([ui/radarModule.js](ui/radarModule.js)) — fleet stats packs to the box width (drops lowest-priority field rather than clipping; ASCII `CLB/DSC`, not cell-wide `↑/↓`); the ACTIVE ANALYSIS card derives its column width from the box and tag-aware-truncates.
+- **Signal feed / alerts** — each line clipped / `ZONES` truncated to the real panel width.
+- **SKY↔TRANSCRIPT seam** ([ui/avatarTranscriptModule.js](ui/avatarTranscriptModule.js)) — overlapped (`left:'34%-1'`) so the doubled `││` divider merges to a single line.
+- **Docs** — CLAUDE.md/README corrected (271 is aspirational; blessed wraps on *visible* width, not raw tag length).
+
 ---
 
 ## 3. Known issues / tech debt
 
-**All concrete issues from the 2026-06-14 sweep have been addressed (see §2).** No known correctness or stability defects remain outstanding. What's left is **optional architectural work, not bugs** — see §4.4–4.6.
+The concrete overflow/clipping issues are fixed (§2). **One cosmetic limitation remains:** with the fractional 12×12 grid, adjacent panel borders land on adjacent-but-not-shared columns at some terminal sizes, so `blessed`'s `dockBorders` (which only fixes line *junctions*, not parallel `││` duplicates) leaves doubled `││` seams / hanging `─` stubs — most visible around the seismic bottom row and the right column. There is **no clean static fix**: a fixed 1-col overlap merges them at one size but re-doubles them at another (verified — an overlap that cleans 213×66 re-doubles 271×75). A general fix needs **dynamic seam alignment or a non-fractional layout** (see §4.7). Everything else left is **optional architectural work, not bugs** — see §4.4–4.7.
 
 ---
 
@@ -83,7 +93,7 @@ Done 2026-06-14:
 Each item is independent — do them in any order, smallest first. Verify every change with `node -c <file>` and a `node app.js` launch (watch the intel feed).
 
 ### 4.1 Minimum-size guard — _✅ done 2026-06-14_
-Implemented in `app.js` as `checkTerminalSize()`: a full-screen overlay appears below ~180×50 asking the user to enlarge, and lifts once there's room. It does not reflow panels (a much larger job) — it just prevents the cramped/broken look.
+Implemented in `app.js` as `checkTerminalSize()`: a full-screen overlay appears below **200×54** asking the user to enlarge, and lifts once there's room. It does not reflow panels (a much larger job) — it just prevents the cramped/broken look.
 
 ### 4.2 Delete dead code — _✅ done 2026-06-14_
 `ui/map.js` and `ui/auxiliaryModule.js` removed.
@@ -106,6 +116,9 @@ Pull the `https` fetch/parse out of each UI module into `services/*.js` so data 
 - Audio ducking: lower VLC volume over the `rc` stdin pipe while a brief is speaking, restore after.
 - Moon phase in the clock/cycle box (`suncalc`).
 - ~~Pre-compute the Florida braille geometry once on boot instead of re-projecting every frame.~~ — _✅ done 2026-06-14_
+
+### 4.7 Clean panel seams at any size _(optional, cosmetic)_
+Fix the `dockBorders` `││` seam doubling / hanging-`─` stubs that appear at fractional grid-column boundaries (seismic bottom row, right column) when the terminal isn't at a size where borders happen to coincide. A fixed overlap won't work (size-dependent — see §3). Real options: (a) compute each panel's neighbour border column at render time and align dynamically; (b) move the bottom row off fractional columns onto integers — but the current `1.5 / 5 / 2.5 / 3` split is tight (the seismic map needs ≥5 cols and the data/siren panels need their width, so integer-snapping forces a content clip somewhere); or (c) accept it as a minor cosmetic artifact. Verify by rendering at several sizes (213×66 **and** 271×75 at minimum).
 
 ---
 
