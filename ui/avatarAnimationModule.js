@@ -1,7 +1,7 @@
 var blessed = require('blessed');
 var store = require('../core/store');
 var { createBrailleCanvas } = require('./brailleCanvas');
-var { IDLE_FACTORIES, makeMecha } = require('./avatarVisualizers');
+var { IDLE_FACTORIES, makeRobot } = require('./avatarVisualizers');
 
 // =============================================================================
 // SIGNAL CORE avatar host. Owns a braille canvas sized to its box and drives it
@@ -29,7 +29,7 @@ function createAvatarAnimationModule(parentBox, screen) {
   var SPEAKER_COLOR = { alex: 'cyan', samantha: 'magenta', lee: 'green', walter: 'blue', penny: 'yellow' };
 
   var idle = IDLE_FACTORIES.map(function (f) { return f(); });
-  var mecha = makeMecha();
+  var robot = makeRobot();
   var idleIdx = 0;
 
   var canvas = null, canvasCols = 0, canvasRows = 0;
@@ -76,8 +76,8 @@ function createAvatarAnimationModule(parentBox, screen) {
 
     if (talking) {
       updateTalkAmp();
-      mecha.draw(canvas, frameTick, { talk: talkAmp });
-      threshold = mecha.threshold;
+      robot.draw(canvas, frameTick, { character: activeSpeaker, talk: talkAmp });
+      threshold = robot.threshold;
       color = SPEAKER_COLOR[activeSpeaker] || 'cyan';
       label = '{' + color + '-fg}● ' + (activeSpeaker.toUpperCase()) + ' ON AIR{/}';
     } else {
@@ -101,7 +101,7 @@ function createAvatarAnimationModule(parentBox, screen) {
       frameTick += 1;
       try { buildFrame(); } catch (_) {}
       screen.render();
-    }, talking ? 60 : 80);
+    }, talking ? 90 : 110);
   }
 
   function setSpeaker(name) {
