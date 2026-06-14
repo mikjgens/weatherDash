@@ -1,62 +1,282 @@
 // =========================================================
-// FLORIDA MAP & WEATHER TELEMETRY ENGINE
-// RETRO HEAT MAP / BRAILLE EDITION
-// Statewide anchor cities + full marquee + dynamically padded temp scale
+// FLORIDA MAP & WEATHER COMMAND MODULE
+// Three sections stacked vertically — no side-by-side columns:
+//   A) Clermont forecast header (current + today)
+//   B) Hourly temp / rain / cloud strip
+//   C) Full-width braille heat map (wider canvas)
+//   D) Colour scale
+//   E) Statewide rankings hot→cool
 // =========================================================
 
 const blessed = require('blessed');
-const Canvas = require('drawille');
-const fs = require('fs');
-const path = require('path');
-const https = require('https');
+const Canvas  = require('drawille');
+const fs      = require('fs');
+const path    = require('path');
+const https   = require('https');
 
 const { sharedState } = require('./clockModule');
 const store = require('../core/store');
 
 // =========================================================
-// CITY TEMPERATURE PROBES
-// Alphabetical order for bottom ticker
-// Must-keep cities preserved + statewide spread added
+// CITY PROBES — alphabetical; index 0 = Clermont home base
 // =========================================================
 const CITIES = [
-  { name: 'Clermont', lat: 28.54, lon: -81.76, temp: '--' },
-  { name: 'Daytona Beach', lat: 29.21, lon: -81.02, temp: '--' },
-  { name: 'Fort Lauderdale', lat: 26.12, lon: -80.13, temp: '--' },
-  { name: 'Fort Myers', lat: 26.64, lon: -81.87, temp: '--' },
-  { name: 'Gainesville', lat: 29.65, lon: -82.32, temp: '--' },
-  { name: 'Jacksonville', lat: 30.33, lon: -81.65, temp: '--' },
-  { name: 'Lakeland', lat: 28.03, lon: -81.95, temp: '--' },
-  { name: 'Leesburg', lat: 28.81, lon: -81.87, temp: '--' },
-  { name: 'Melbourne', lat: 28.08, lon: -80.60, temp: '--' },
-  { name: 'Miami', lat: 25.76, lon: -80.19, temp: '--' },
-  { name: 'Naples', lat: 26.14, lon: -81.79, temp: '--' },
-  { name: 'Ocala', lat: 29.18, lon: -82.13, temp: '--' },
-  { name: 'Ocoee', lat: 28.57, lon: -81.54, temp: '--' },
-  { name: 'Orlando', lat: 28.53, lon: -81.37, temp: '--' },
-  { name: 'Panama City', lat: 30.15, lon: -85.66, temp: '--' },
-  { name: 'Pensacola', lat: 30.42, lon: -87.21, temp: '--' },
+  { name: 'Clermont',       lat: 28.54, lon: -81.76, temp: '--' },
+  { name: 'Daytona Beach',  lat: 29.21, lon: -81.02, temp: '--' },
+  { name: 'Fort Lauderdale',lat: 26.12, lon: -80.13, temp: '--' },
+  { name: 'Fort Myers',     lat: 26.64, lon: -81.87, temp: '--' },
+  { name: 'Gainesville',    lat: 29.65, lon: -82.32, temp: '--' },
+  { name: 'Jacksonville',   lat: 30.33, lon: -81.65, temp: '--' },
+  { name: 'Lakeland',       lat: 28.03, lon: -81.95, temp: '--' },
+  { name: 'Leesburg',       lat: 28.81, lon: -81.87, temp: '--' },
+  { name: 'Melbourne',      lat: 28.08, lon: -80.60, temp: '--' },
+  { name: 'Miami',          lat: 25.76, lon: -80.19, temp: '--' },
+  { name: 'Naples',         lat: 26.14, lon: -81.79, temp: '--' },
+  { name: 'Ocala',          lat: 29.18, lon: -82.13, temp: '--' },
+  { name: 'Ocoee',          lat: 28.57, lon: -81.54, temp: '--' },
+  { name: 'Orlando',        lat: 28.53, lon: -81.37, temp: '--' },
+  { name: 'Panama City',    lat: 30.15, lon: -85.66, temp: '--' },
+  { name: 'Pensacola',      lat: 30.42, lon: -87.21, temp: '--' },
   { name: 'Port St. Lucie', lat: 27.27, lon: -80.34, temp: '--' },
-  { name: 'Sarasota', lat: 27.33, lon: -82.53, temp: '--' },
+  { name: 'Sarasota',       lat: 27.33, lon: -82.53, temp: '--' },
   { name: 'St. Petersburg', lat: 27.76, lon: -82.64, temp: '--' },
-  { name: 'Tallahassee', lat: 30.43, lon: -84.28, temp: '--' },
-  { name: 'Tampa', lat: 27.95, lon: -82.45, temp: '--' },
-  { name: 'Tavares', lat: 28.80, lon: -81.73, temp: '--' },
-  { name: 'West Palm Beach', lat: 26.71, lon: -80.03, temp: '--' }
+  { name: 'Tallahassee',    lat: 30.43, lon: -84.28, temp: '--' },
+  { name: 'Tampa',          lat: 27.95, lon: -82.45, temp: '--' },
+  { name: 'Tavares',        lat: 28.80, lon: -81.73, temp: '--' },
+  { name: 'West Palm Beach',lat: 26.71, lon: -80.03, temp: '--' }
 ];
 
+// Module-level caches populated by fetchClermontTelemetry
 let telemetryData = [
   'INITIALIZING LOCAL TELEMETRY LINK...',
   'ESTABLISHING SENSOR HANDSHAKE...',
   'AWAITING REGIONAL DOWNLINK DATA...'
 ];
-
 let cityTelemetryBlocks = {};
+let clermontConditions  = null;  // parsed scalars for the forecast header
+let clermontHourly      = null;  // raw hourly arrays (24 elements each)
 
+// =========================================================
+// TEMPERATURE COLOUR RAMP
+// =========================================================
+const TEMP_STOPS = [
+  { min: 100, color: '#ff2a2a', label: '100+' },
+  { min: 97,  color: '#ff4420', label: '097'  },
+  { min: 94,  color: '#ff5e16', label: '094'  },
+  { min: 91,  color: '#ff780c', label: '091'  },
+  { min: 88,  color: '#ff9202', label: '088'  },
+  { min: 85,  color: '#ffaa00', label: '085'  },
+  { min: 82,  color: '#ffc200', label: '082'  },
+  { min: 79,  color: '#ffda00', label: '079'  },
+  { min: 76,  color: '#f4ee00', label: '076'  },
+  { min: 73,  color: '#d0ec00', label: '073'  },
+  { min: 70,  color: '#a8df18', label: '070'  },
+  { min: 67,  color: '#7fcf38', label: '067'  },
+  { min: 64,  color: '#57bf58', label: '064'  },
+  { min: 61,  color: '#36b07a', label: '061'  },
+  { min: 58,  color: '#1ca39d', label: '058'  },
+  { min: 55,  color: '#1896bf', label: '055'  },
+  { min: 52,  color: '#1488df', label: '052'  },
+  { min: 49,  color: '#1074f2', label: '049'  },
+  { min: 46,  color: '#2358da', label: '046'  },
+  { min: 43,  color: '#3c3fc0', label: '043'  }
+];
+
+function getTempHex(temp) {
+  if (typeof temp !== 'number') return '#888888';
+  for (const stop of TEMP_STOPS) {
+    if (temp >= stop.min) return stop.color;
+  }
+  return '#6d6d6d';
+}
+
+function compass(deg) {
+  if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return '--';
+  return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(Number(deg) / 22.5) % 16];
+}
+
+function dewComfort(dp) {
+  if (typeof dp !== 'number') return '';
+  if (dp < 55) return 'DRY';
+  if (dp < 60) return 'COMFY';
+  if (dp < 65) return 'STICKY';
+  if (dp < 70) return 'HUMID';
+  if (dp < 75) return 'OPPRESSIVE';
+  return 'TROPICAL';
+}
+
+function uvColor(uv) {
+  if (typeof uv !== 'number') return 'white';
+  if (uv >= 11) return '#ff00ff';
+  if (uv >= 8)  return '#ff2a2a';
+  if (uv >= 6)  return '#ff9202';
+  if (uv >= 3)  return '#ffda00';
+  return '#a8df18';
+}
+
+// =========================================================
+// SECTION A — CLERMONT FORECAST HEADER
+// =========================================================
+function buildForecastHeader() {
+  if (!clermontConditions) {
+    return [
+      '{gray-fg}CLERMONT FL — AWAITING TELEMETRY...{/}',
+      ''
+    ];
+  }
+  const c = clermontConditions;
+
+  // Line 1: ~66 visible chars
+  const line1 =
+    ` {yellow-fg}CLERMONT{/} {white-fg}${c.temp}°F{/}  ` +
+    `{gray-fg}FEELS{/} {white-fg}${c.feelsLike}°F{/}  ` +
+    `{gray-fg}WND{/} {cyan-fg}${c.wind}mph ${c.windDir}{/}  ` +
+    `{gray-fg}GST{/} {cyan-fg}${c.gust}mph{/}  ` +
+    `{gray-fg}UV{/} {${uvColor(c.uv)}-fg}${c.uv}{/}  ` +
+    `{gray-fg}RAIN{/} {blue-fg}${c.rain}%{/}`;
+
+  // Line 2: ~86 visible chars — dew comfort abbreviated to 5 chars so it fits
+  const dewShort = String(c.dewComf).slice(0, 5);
+  const line2 =
+    ` {green-fg}HIGH{/} {white-fg}${c.high}°F{/} {gray-fg}/{/} {blue-fg}LOW ${c.low}°F{/}  ` +
+    `{gray-fg}HUM{/} {white-fg}${c.humidity}%{/}  ` +
+    `{gray-fg}DEW{/} {white-fg}${c.dew}°F ${dewShort}{/}  ` +
+    `{gray-fg}CLD{/} {white-fg}${c.cloud}%{/}  ` +
+    `{gray-fg}VIS{/} {white-fg}${c.vis}mi{/}  ` +
+    `{gray-fg}BARO{/} {white-fg}${c.pressure}hPa{/}`;
+
+  return [line1, line2];
+}
+
+// =========================================================
+// SECTION B — HOURLY FORECAST STRIP
+// =========================================================
+function buildHourlyStrip() {
+  if (!clermontHourly) {
+    return ['{gray-fg}HOURLY FORECAST LOADING...{/}'];
+  }
+  const h = clermontHourly;
+  const startH = new Date().getHours();
+  const COUNT   = 14; // 14 × 5 + 4 prefix = 74 visible chars — fits safely
+  const SLOT    = 5;  // chars per hour column
+
+  function hourLabel(raw) {
+    const n = raw % 24;
+    let s;
+    if (n === 0)       s = '12A';
+    else if (n === 12) s = '12P';
+    else               s = n > 12 ? `${n - 12}P` : `${n}A`;
+    return s.padStart(SLOT); // always exactly SLOT chars so columns line up
+  }
+  function cloudGlyph(pct) {
+    if (typeof pct !== 'number') return '  -- ';
+    const g = pct < 10 ? '○' : pct < 30 ? '◔' : pct < 60 ? '◑' : pct < 85 ? '◕' : '●';
+    return (g + String(pct) + '%').padStart(SLOT);
+  }
+  function rainColor(pct) {
+    if (typeof pct !== 'number') return 'gray';
+    if (pct >= 70) return '#4488ff';
+    if (pct >= 40) return '#88bbff';
+    if (pct >= 20) return '#aaccff';
+    return 'gray';
+  }
+
+  const prefix = '{gray-fg}HR  {/}';
+  const hrLine  = prefix + Array.from({ length: COUNT }, (_, i) =>
+    `{gray-fg}${hourLabel(startH + i)}{/}`).join('');
+
+  const tmpLine = '{cyan-fg}TMP {/}' + Array.from({ length: COUNT }, (_, i) => {
+    const idx = startH + i;
+    const t = h.temperature_2m && idx < h.temperature_2m.length
+      ? Math.round(h.temperature_2m[idx]) : null;
+    const s = t !== null ? `${t}°` : '--°';
+    const col = t !== null ? getTempHex(t) : '#888888';
+    return `{${col}-fg}${s.padStart(SLOT)}{/}`;
+  }).join('');
+
+  const rnLine  = '{blue-fg}RN% {/}' + Array.from({ length: COUNT }, (_, i) => {
+    const idx = startH + i;
+    const r = h.precipitation_probability && idx < h.precipitation_probability.length
+      ? h.precipitation_probability[idx] : null;
+    const s = r !== null ? `${r}%` : '--';
+    const col = rainColor(r);
+    return `{${col}-fg}${s.padStart(SLOT)}{/}`;
+  }).join('');
+
+  const cldLine = '{gray-fg}CLD {/}' + Array.from({ length: COUNT }, (_, i) => {
+    const idx = startH + i;
+    const c = h.cloud_cover && idx < h.cloud_cover.length
+      ? h.cloud_cover[idx] : null;
+    return `{gray-fg}${cloudGlyph(c)}{/}`;
+  }).join('');
+
+  return [hrLine, tmpLine, rnLine, cldLine];
+}
+
+// =========================================================
+// SECTION D — COLOUR SCALE (single row)
+// =========================================================
+function buildColorScale(innerWidth) {
+  // Every-other stop so it fits on one line
+  const stops = TEMP_STOPS.filter((_, i) => i % 2 === 0);
+  const parts = stops.map(s => `{${s.color}-fg}●{/}{gray-fg}${s.label}{/}`);
+  return ' ' + parts.join(' ');
+}
+
+// =========================================================
+// SECTION E — STATEWIDE RANKINGS
+// =========================================================
+function buildRankings(innerWidth) {
+  const ranked = CITIES.map(c => ({ name: c.name, temp: c.temp }))
+    .filter(c => typeof c.temp === 'number')
+    .sort((a, b) => b.temp - a.temp);
+
+  if (!ranked.length) return ['{gray-fg}STATEWIDE TEMPS LOADING...{/}'];
+
+  // visible text of one entry: "CITYNAME 88°" (no tags)
+  function plain(c) {
+    const short = c.name.replace('St. ', 'St.').slice(0, 9).toUpperCase();
+    return `${short} ${c.temp}°`;
+  }
+  function tagged(c) {
+    return `{${getTempHex(c.temp)}-fg}${plain(c)}{/}`;
+  }
+
+  // Pack entries into one line, stopping before we exceed innerWidth (visible).
+  function packLine(label, cities) {
+    const SEP = ' · ';
+    let vis = label.length;        // "HOT  " etc, plain length
+    const out = [];
+    for (const c of cities) {
+      const add = (out.length ? SEP.length : 0) + plain(c).length;
+      if (vis + add > innerWidth) break;
+      vis += add;
+      out.push(tagged(c));
+    }
+    return out;
+  }
+
+  const half = Math.ceil(ranked.length / 2);
+  const hot  = ranked.slice(0, half);
+  const cool = ranked.slice(half).reverse();
+  const SEP = ' {gray-fg}·{/} ';
+
+  return [
+    '{green-fg}HOT{/}  ' + packLine('HOT  ', hot).join(SEP),
+    '{cyan-fg}COOL{/} ' + packLine('COOL ', cool).join(SEP)
+  ];
+}
+
+// =========================================================
+// BASE MAP BUILDER (runs once, cached)
+// Wider canvas: ~86 char cols × 22 char rows
+// =========================================================
 function createFloridaMap(grid, screen, logBox) {
   const mapBox = grid.set(2, 0, 6, 4, blessed.box, {
-    label: ' FL THEATER : TEMP HEAT MAP ',
+    label: ' FL THEATER : HEAT MAP + FORECAST ',
     border: { type: 'line' },
     tags: true,
+    wrap: false,   // blessed wraps on raw string length; tags make every line look huge
     style: { fg: 'green', border: { fg: 'cyan' }, bg: 'black' },
     content: ''
   });
@@ -70,173 +290,50 @@ function createFloridaMap(grid, screen, logBox) {
   });
 
   // =======================================================
-  // TYPEWRITER TELEMETRY
+  // TYPEWRITER TELEMETRY (unchanged)
   // =======================================================
-  let dataIndex = 0;
-  let charIndex = 0;
-  let pauseTicks = 0;
+  let dataIndex   = 0;
+  let charIndex   = 0;
+  let pauseTicks  = 0;
   let displayBuffer = [];
 
   setInterval(() => {
    try {
-    if (telemetryData.length === 0) return;
-
+    if (!telemetryData.length) return;
     let boxH = typeof telemetryBox.height === 'number' ? telemetryBox.height - 2 : 10;
     if (boxH < 2) boxH = 2;
-
-    if (pauseTicks > 0) {
-      pauseTicks--;
-      return;
-    }
-
+    if (pauseTicks > 0) { pauseTicks--; return; }
     if (dataIndex >= telemetryData.length) dataIndex = 0;
-
     const rawLine = telemetryData[dataIndex];
-    const fullTypingString = ` > ${rawLine}`;
-
-    if (charIndex < fullTypingString.length) {
+    const full = ` > ${rawLine}`;
+    if (charIndex < full.length) {
       charIndex += 1;
     } else {
-      displayBuffer.push(fullTypingString);
+      displayBuffer.push(full);
       dataIndex = (dataIndex + 1) % telemetryData.length;
       charIndex = 0;
       pauseTicks = rawLine.includes('---') ? 35 : 15;
       return;
     }
-
-    while (displayBuffer.length > boxH - 1) {
-      displayBuffer.shift();
-    }
-
-    const linesToRender = [...displayBuffer];
-    const currentText = fullTypingString.substring(0, charIndex);
-    linesToRender.push(currentText + '█');
-
-    telemetryBox.setContent(linesToRender.join('\n'));
+    while (displayBuffer.length > boxH - 1) displayBuffer.shift();
+    const lines = [...displayBuffer, full.substring(0, charIndex) + '█'];
+    telemetryBox.setContent(lines.join('\n'));
     screen.render();
-   } catch (_) { /* skip a bad telemetry frame */ }
+   } catch (_) {}
   }, 40);
 
   // =======================================================
-  // MARQUEE
+  // WEATHER FETCHING
   // =======================================================
-  let marqueeOffset = 0;
-
-  function buildMarquee(width) {
-    const items = CITIES.map(city => {
-      const temp = typeof city.temp === 'number' ? `${city.temp}F` : '--';
-      return `${city.name.toUpperCase()}: ${temp}`;
-    });
-
-    const source = '   ◆   ' + items.join('   ◆   ') + '   ◆   ';
-    const loop = source + source + source;
-
-    if (source.length <= width) return source.padEnd(width, ' ');
-
-    const start = marqueeOffset % source.length;
-    return loop.slice(start, start + width).padEnd(width, ' ');
-  }
-
-  // =======================================================
-  // COLOR RAMP
-  // 100+ down to 43 in even 3-degree steps
-  // =======================================================
-  const TEMP_STOPS = [
-    { min: 100, color: '#ff2a2a', label: '100+' },
-    { min: 97,  color: '#ff4420', label: '097' },
-    { min: 94,  color: '#ff5e16', label: '094' },
-    { min: 91,  color: '#ff780c', label: '091' },
-    { min: 88,  color: '#ff9202', label: '088' },
-    { min: 85,  color: '#ffaa00', label: '085' },
-    { min: 82,  color: '#ffc200', label: '082' },
-    { min: 79,  color: '#ffda00', label: '079' },
-    { min: 76,  color: '#f4ee00', label: '076' },
-    { min: 73,  color: '#d0ec00', label: '073' },
-    { min: 70,  color: '#a8df18', label: '070' },
-    { min: 67,  color: '#7fcf38', label: '067' },
-    { min: 64,  color: '#57bf58', label: '064' },
-    { min: 61,  color: '#36b07a', label: '061' },
-    { min: 58,  color: '#1ca39d', label: '058' },
-    { min: 55,  color: '#1896bf', label: '055' },
-    { min: 52,  color: '#1488df', label: '052' },
-    { min: 49,  color: '#1074f2', label: '049' },
-    { min: 46,  color: '#2358da', label: '046' },
-    { min: 43,  color: '#3c3fc0', label: '043' }
-  ];
-
-  function getTempHex(temp) {
-    if (typeof temp !== 'number') return '#ffffff';
-
-    for (const stop of TEMP_STOPS) {
-      if (temp >= stop.min) return stop.color;
-    }
-
-    return '#6d6d6d';
-  }
-
-  function toCelsiusLabel(fLabel) {
-    if (fLabel === '100+') return '38+';
-    const f = parseInt(fLabel, 10);
-    if (Number.isNaN(f)) return '--';
-    return String(Math.round((f - 32) * 5 / 9)).padStart(2, '0');
-  }
-
-  function buildLegendLines(maxRows) {
-    const rows = [];
-
-    rows.push('');
-    // Adjusted padding for F / C header so it sits exactly center over the color bars
-    rows.push('{white-fg}     F / C{/}'); 
-    rows.push('');
-
-    for (let i = 0; i < TEMP_STOPS.length; i++) {
-      if (rows.length >= maxRows) break;
-
-      const stop = TEMP_STOPS[i];
-      const cLabel = toCelsiusLabel(stop.label);
-
-      rows.push(`{${stop.color}-fg}████{/} ${stop.label} / ${cLabel}`);
-    }
-
-    return rows;
-  }
-
-  // =======================================================
-  // WEATHER API PULL
-  // =======================================================
-  function compass(deg) {
-    if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return '--';
-    return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(Number(deg) / 22.5) % 16];
-  }
-  function dewComfort(dp) {
-    if (typeof dp !== 'number') return '';
-    if (dp < 55) return 'DRY';
-    if (dp < 60) return 'COMFY';
-    if (dp < 65) return 'STICKY';
-    if (dp < 70) return 'HUMID';
-    if (dp < 75) return 'OPPRESSIVE';
-    return 'TROPICAL';
-  }
-
-  // RATE-LIMIT FIX: open-meteo bills by variable-count, so the old code (23
-  // cities x ~15 hourly vars every 10 min) blew past the daily quota and the
-  // map went dark with HTTP 429s. Now: a CHEAP temperature-only sweep feeds all
-  // 23 city dots + the bottom ticker, and a single RICH payload for the Clermont
-  // home base drives the dense LOCAL TELEMETRY panel. ~95% less API cost.
   function fetchWeather() {
     if (logBox) logBox.log('FETCHING REGIONAL TELEMETRY SWEEP...');
-
     CITIES.forEach((city, index) => {
       setTimeout(() => {
         const url =
           `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
           `&current=temperature_2m&temperature_unit=fahrenheit&timezone=America%2FNew_York`;
         const req = https.get(url, (res) => {
-          if (res.statusCode !== 200) {
-            res.resume();
-            if (logBox) logBox.log(`MAP ERROR: ${city.name.toUpperCase()} HTTP ${res.statusCode}`);
-            return;
-          }
+          if (res.statusCode !== 200) { res.resume(); return; }
           let data = '';
           res.on('data', chunk => { data += chunk; });
           res.on('end', () => {
@@ -246,31 +343,35 @@ function createFloridaMap(grid, screen, logBox) {
                 CITIES[index].temp = Math.round(parsed.current.temperature_2m);
                 drawFlorida();
               }
-            } catch (e) { /* skip a bad city frame */ }
+            } catch (_) {}
           });
         });
-        req.on('error', () => {
-          if (logBox) logBox.log(`MAP ERROR: WEATHER FETCH FAILED FOR ${city.name.toUpperCase()}`);
-        });
+        req.on('error', () => {});
         req.setTimeout(8000, () => req.destroy());
       }, index * 120);
     });
-
     fetchClermontTelemetry();
   }
 
   function fetchClermontTelemetry() {
-    const c = CITIES[0]; // Clermont — home base
+    const c = CITIES[0];
+    // temperature_2m added to hourly so we have per-hour temp for the strip
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}` +
       `&current_weather=true` +
-      `&hourly=relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation` +
+      `&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,` +
+      `precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,` +
+      `wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation` +
       `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min` +
       `&forecast_days=1` +
       `&timezone=America%2FNew_York&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`;
 
     const req = https.get(url, (res) => {
-      if (res.statusCode !== 200) { res.resume(); if (logBox) logBox.log(`MAP ERROR: TELEMETRY HTTP ${res.statusCode}`); return; }
+      if (res.statusCode !== 200) {
+        res.resume();
+        if (logBox) logBox.log(`MAP ERROR: TELEMETRY HTTP ${res.statusCode}`);
+        return;
+      }
       let data = '';
       res.on('data', chunk => { data += chunk; });
       res.on('end', () => {
@@ -278,12 +379,38 @@ function createFloridaMap(grid, screen, logBox) {
           const parsed = JSON.parse(data);
           if (parsed.daily) {
             sharedState.sunrise = parsed.daily.sunrise[0].slice(-5);
-            sharedState.sunset = parsed.daily.sunset[0].slice(-5);
+            sharedState.sunset  = parsed.daily.sunset[0].slice(-5);
           }
           if (parsed.hourly && parsed.daily && parsed.current_weather) {
-            const h = parsed.hourly, d = parsed.daily, cw = parsed.current_weather;
-            const hourIdx = Math.min(new Date().getHours(), Math.max(0, (h.apparent_temperature || []).length - 1));
-            const visMi = typeof h.visibility[hourIdx] === 'number' ? (h.visibility[hourIdx] / 1609.34).toFixed(1) : '--';
+            const h   = parsed.hourly;
+            const d   = parsed.daily;
+            const cw  = parsed.current_weather;
+            const hourIdx = Math.min(new Date().getHours(), (h.apparent_temperature || []).length - 1);
+
+            const visMi = typeof h.visibility[hourIdx] === 'number'
+              ? (h.visibility[hourIdx] / 1609.34).toFixed(1) : '--';
+
+            // Cache for the forecast header strip
+            clermontConditions = {
+              temp:     Math.round(cw.temperature),
+              feelsLike:Math.round(h.apparent_temperature[hourIdx]),
+              wind:     Math.round(cw.windspeed),
+              windDir:  compass(cw.winddirection),
+              gust:     Math.round(h.wind_gusts_10m[hourIdx]),
+              humidity: h.relative_humidity_2m[hourIdx],
+              dew:      Math.round(h.dew_point_2m[hourIdx]),
+              dewComf:  dewComfort(h.dew_point_2m[hourIdx]),
+              rain:     h.precipitation_probability[hourIdx],
+              uv:       h.uv_index[hourIdx],
+              cloud:    h.cloud_cover[hourIdx],
+              vis:      visMi,
+              pressure: Math.round(h.surface_pressure[hourIdx]),
+              soil:     Math.round(h.soil_temperature_0cm[hourIdx]),
+              high:     d.temperature_2m_max[0],
+              low:      d.temperature_2m_min[0]
+            };
+            clermontHourly = h; // full 24-element arrays
+
             telemetryData = [
               `SYS : SATELLITE UPLINK TO CLERMONT LOCKED`,
               `LOC : [${c.lat}, ${c.lon}]`,
@@ -304,7 +431,9 @@ function createFloridaMap(grid, screen, logBox) {
             ];
           }
           drawFlorida();
-        } catch (e) { if (logBox) logBox.log('MAP ERROR: FAILED TO PARSE TELEMETRY'); }
+        } catch (e) {
+          if (logBox) logBox.log('MAP ERROR: FAILED TO PARSE TELEMETRY');
+        }
       });
     });
     req.on('error', () => { if (logBox) logBox.log('MAP ERROR: TELEMETRY FETCH FAILED'); });
@@ -312,27 +441,20 @@ function createFloridaMap(grid, screen, logBox) {
   }
 
   // =======================================================
-  // FLORIDA DRAW ENGINE
+  // BASE MAP (cached; wider canvas fills the full panel)
+  // canvasWidth=172 → 86 char cols
+  // canvasHeight=88  → 22 char rows
   // =======================================================
-  // The geometry file never changes at runtime, but drawFlorida() runs ~5x/sec.
-  // Read+parse it from disk once, then reuse the cached copy on every frame.
   let cachedGeo = null;
   function loadGeo() {
     if (cachedGeo) return cachedGeo;
     try {
-      const geoPath = path.join(process.cwd(), 'data', 'florida_geo.json');
-      cachedGeo = JSON.parse(fs.readFileSync(geoPath, 'utf8'));
-    } catch (e) {
-      cachedGeo = null; // missing at startup — will retry next frame
-    }
+      cachedGeo = JSON.parse(fs.readFileSync(
+        path.join(process.cwd(), 'data', 'florida_geo.json'), 'utf8'));
+    } catch (_) { cachedGeo = null; }
     return cachedGeo;
   }
 
-  // The coastline projection (geometry -> braille rows) and the city dot
-  // POSITIONS never change — only the dot colors (temps) and the marquee do.
-  // Build that invariant base once and reuse it every frame instead of
-  // re-projecting the entire outline ~5x/sec. Returns the base, 'NOGEO' if the
-  // geometry is malformed, or null if the file isn't readable yet.
   let baseMap = null;
 
   function buildBaseMap() {
@@ -342,7 +464,7 @@ function createFloridaMap(grid, screen, logBox) {
     function getGeometry(node) {
       if (!node) return null;
       if (node.type === 'FeatureCollection') return getGeometry(node.features[0]);
-      if (node.type === 'Feature') return getGeometry(node.geometry);
+      if (node.type === 'Feature')            return getGeometry(node.geometry);
       if (node.type === 'Polygon' || node.type === 'MultiPolygon') return node;
       return null;
     }
@@ -353,18 +475,15 @@ function createFloridaMap(grid, screen, logBox) {
     const rings = [];
     if (geometry.type === 'Polygon') {
       geometry.coordinates.forEach(r => rings.push(r));
-    } else if (geometry.type === 'MultiPolygon') {
+    } else {
       geometry.coordinates.forEach(poly => poly.forEach(r => rings.push(r)));
     }
 
     const allPoints = [];
     rings.forEach(r => r.forEach(pt => allPoints.push(pt)));
 
-    let minLon = Infinity;
-    let maxLon = -Infinity;
-    let minLat = Infinity;
-    let maxLat = -Infinity;
-
+    let minLon = Infinity, maxLon = -Infinity;
+    let minLat = Infinity, maxLat = -Infinity;
     allPoints.forEach(([lon, lat]) => {
       if (lon < minLon) minLon = lon;
       if (lon > maxLon) maxLon = lon;
@@ -372,60 +491,41 @@ function createFloridaMap(grid, screen, logBox) {
       if (lat > maxLat) maxLat = lat;
     });
 
-    const canvasWidth = 76;
-    const canvasHeight = 92;
-    const canvas = new Canvas(canvasWidth, canvasHeight);
+    // Wide canvas: 172 braille pixels = 86 char cols; 88 pixels = 22 char rows
+    const CW = 172, CH = 88;
+    const PX = 2, PY = 2;
+    const DW = CW - PX * 2;
+    const DH = CH - PY * 2;
 
-    const paddingX = 2;
-    const paddingY = 2;
-    const drawWidth = canvasWidth - (paddingX * 2);
-    const drawHeight = canvasHeight - (paddingY * 2);
-    const xStretch = 2.55;
+    const canvas = new Canvas(CW, CH);
 
     function project(lon, lat) {
-      const percentX = (lon - minLon) / (maxLon - minLon);
-      const percentY = 1 - ((lat - minLat) / (maxLat - minLat));
-
-      const finalX = Math.round(
-        paddingX + ((percentX * xStretch) * (drawWidth / xStretch))
-      );
-      const finalY = Math.round(
-        paddingY + (percentY * drawHeight)
-      );
-
-      return [finalX, finalY];
+      const px = Math.round(PX + ((lon - minLon) / (maxLon - minLon)) * DW);
+      const py = Math.round(PY + (1 - (lat - minLat) / (maxLat - minLat)) * DH);
+      return [px, py];
     }
 
-    function drawLine(targetCanvas, x1, y1, x2, y2) {
-      const dx = Math.abs(x2 - x1);
-      const dy = Math.abs(y2 - y1);
-      const sx = x1 < x2 ? 1 : -1;
-      const sy = y1 < y2 ? 1 : -1;
+    function drawLine(x1, y1, x2, y2) {
+      let dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+      const sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1;
       let err = dx - dy;
-
       while (true) {
-        targetCanvas.set(x1, y1);
+        canvas.set(x1, y1);
         if (x1 === x2 && y1 === y2) break;
         const e2 = err * 2;
-        if (e2 > -dy) {
-          err -= dy;
-          x1 += sx;
-        }
-        if (e2 < dx) {
-          err += dx;
-          y1 += sy;
-        }
+        if (e2 > -dy) { err -= dy; x1 += sx; }
+        if (e2 <  dx) { err += dx; y1 += sy; }
       }
     }
 
     rings.forEach(ring => {
       if (!ring || ring.length < 2) return;
       for (let i = 0; i < ring.length - 1; i++) {
-        const [lon1, lat1] = ring[i];
-        const [lon2, lat2] = ring[i + 1];
-        const [x1, y1] = project(lon1, lat1);
-        const [x2, y2] = project(lon2, lat2);
-        drawLine(canvas, x1, y1, x2, y2);
+        const [lo1, la1] = ring[i];
+        const [lo2, la2] = ring[i + 1];
+        const [x1, y1] = project(lo1, la1);
+        const [x2, y2] = project(lo2, la2);
+        drawLine(x1, y1, x2, y2);
       }
     });
 
@@ -433,15 +533,9 @@ function createFloridaMap(grid, screen, logBox) {
 
     const cityDots = CITIES.map((city, cityIndex) => {
       const [cx, cy] = project(city.lon, city.lat);
-      return {
-        x: Math.floor(cx / 2),
-        y: Math.floor(cy / 4),
-        cityIndex
-      };
+      return { x: Math.floor(cx / 2), y: Math.floor(cy / 4), cityIndex };
     });
 
-    // Expose the projection + char conversion so live data (aircraft) can be
-    // mapped onto the same braille grid as the city dots.
     function projectToChar(lon, lat) {
       const [cx, cy] = project(lon, lat);
       return { x: Math.floor(cx / 2), y: Math.floor(cy / 4) };
@@ -450,32 +544,12 @@ function createFloridaMap(grid, screen, logBox) {
     return { mapLines, cityDots, projectToChar };
   }
 
-  // Subdivide the panel's dead centre space with a live statewide board: all
-  // FL cities sorted hottest -> coldest, color-coded by the same heat scale.
-  // Uses the temps we already fetch (no extra API cost), turning empty gap into
-  // dense, glanceable data.
-  function buildStatewideBoard(rowCount) {
-    const ranked = CITIES.map(c => ({ name: c.name, temp: c.temp }))
-      .sort((a, b) => (typeof b.temp === 'number' ? b.temp : -999) - (typeof a.temp === 'number' ? a.temp : -999));
-
-    const lines = ['{cyan-fg}STATEWIDE  °F{/}', '{cyan-fg}─────────────{/}'];
-    ranked.forEach(c => {
-      const name = c.name.toUpperCase().slice(0, 11).padEnd(11);
-      const tStr = typeof c.temp === 'number' ? String(c.temp).padStart(3) : ' --';
-      lines.push(`{green-fg}${name}{/} {${getTempHex(c.temp)}-fg}${tStr}°{/}`);
-    });
-    while (lines.length < rowCount) lines.push('');
-    return lines.slice(0, rowCount);
-  }
-
+  // =======================================================
+  // MAIN DRAW — three vertical sections, no side columns
+  // =======================================================
   function drawFlorida() {
-    if (!baseMap || baseMap === 'NOGEO') {
-      baseMap = buildBaseMap();
-    }
-    if (!baseMap) {
-      // Geometry file not available yet (e.g. during startup) — skip this frame
-      return;
-    }
+    if (!baseMap || baseMap === 'NOGEO') baseMap = buildBaseMap();
+    if (!baseMap) return;
     if (baseMap === 'NOGEO') {
       mapBox.setContent('\n MAP ERROR: FLORIDA GEOMETRY NOT FOUND');
       screen.render();
@@ -483,93 +557,66 @@ function createFloridaMap(grid, screen, logBox) {
     }
 
     const { mapLines, cityDots, projectToChar } = baseMap;
+    const innerWidth = Math.max(40, (mapBox.width || 90) - 2);
 
-    // Live aircraft positions from the radar feed, projected onto the same grid
-    // — real planes flying over the state right now (updates each radar sweep).
     const sig = store.getSignals() || {};
-    const flightDots = (sig.radar && Array.isArray(sig.radar.flights) ? sig.radar.flights : [])
+    const flightDots = (sig.radar && Array.isArray(sig.radar.flights)
+      ? sig.radar.flights : [])
       .map(f => projectToChar(f.lon, f.lat))
-      .filter(d => d.x >= 0 && d.x < 38 && d.y >= 0);
+      .filter(d => d.x >= 0 && d.x < 86 && d.y >= 0);
 
-    // Overlay city dots (temperature-colored) and aircraft markers — the only
-    // parts of the map that change frame to frame.
-    const decoratedMapLines = mapLines.map((line, rowIndex) => {
+    // Overlay city dots + aircraft onto map lines
+    const decoratedMap = mapLines.map((line, row) => {
       const chars = line.split('');
 
       cityDots.forEach(dot => {
-        if (dot.y === rowIndex && dot.x >= 0 && dot.x < chars.length) {
+        if (dot.y === row && dot.x >= 0 && dot.x < chars.length) {
           chars[dot.x] = `{${getTempHex(CITIES[dot.cityIndex].temp)}-fg}●{/}`;
         }
       });
 
       flightDots.forEach(dot => {
-        if (dot.y === rowIndex && dot.x >= 0 && dot.x < chars.length) {
-          chars[dot.x] = `{yellow-fg}▲{/}`;
+        if (dot.y === row && dot.x >= 0 && dot.x < chars.length) {
+          chars[dot.x] = '{yellow-fg}▲{/}';
         }
       });
 
       return `{green-fg}${chars.join('')}{/}`;
     });
 
-    // =======================================================
-    // DYNAMIC LAYOUT ENGINE
-    // =======================================================
-    const innerHeight = Math.max(8, (mapBox.height || 24) - 2);
-    const usableRows = innerHeight - 1;
+    const sepWidth = Math.min(innerWidth, 88);
+    const sep = '{gray-fg}' + '─'.repeat(sepWidth) + '{/}';
 
-    const legendLines = buildLegendLines(usableRows);
-    const boardLines = buildStatewideBoard(usableRows);
-    const visibleMapLines = decoratedMapLines.slice(0, usableRows);
+    // Build the fixed (non-map) sections first so we know how many rows are
+    // left for the map. The map then fills exactly the remaining space — so the
+    // whole panel always fits its box, at any size, with nothing clipped.
+    const header   = buildForecastHeader();   // 2 rows
+    const hourly   = buildHourlyStrip();       // 4 rows
+    const scale    = buildColorScale(innerWidth); // 1 row
+    const rankings = buildRankings(innerWidth);    // 2 rows
 
-    const finalLines = [];
+    const top = [...header, sep, ...hourly, sep];
+    const bottom = [scale, sep, ...rankings];
 
-    // 1. Layout dimensions: [ map | statewide board | legend ]
-    const innerWidth = Math.max(10, (mapBox.width || 70) - 2);
-    const mapDrawWidth = 38;   // braille map (76 cols / 2)
-    const boardVisWidth = 17;  // "CITYNAME...  88°"
-    const legendVisWidth = 15; // "████ 100+ / 38+"
+    const usableRows = Math.max(8, (mapBox.height || 37) - 2);
+    const mapRows = Math.max(4, usableRows - top.length - bottom.length);
+    const mapSlice = decoratedMap.slice(0, mapRows);
 
-    // 2. Spread the three columns across the panel with even gaps.
-    const slack = Math.max(2, innerWidth - mapDrawWidth - boardVisWidth - legendVisWidth);
-    const gapA = ' '.repeat(Math.max(2, Math.floor(slack / 2)));
-    const gapB = ' '.repeat(Math.max(2, slack - Math.floor(slack / 2)));
+    const out = [...top, ...mapSlice, ...bottom];
 
-    const padTagAware = (s, w) => {
-      const vis = s.replace(/{[^{}]+}/g, '').length;
-      return s + ' '.repeat(Math.max(0, w - vis));
-    };
-
-    // 3. Assemble rows with tag-aware padding
-    for (let i = 0; i < usableRows; i++) {
-      const mapPart = padTagAware(visibleMapLines[i] || '', mapDrawWidth);
-      const boardPart = padTagAware(boardLines[i] || '', boardVisWidth);
-      const legendPart = legendLines[i] || '';
-
-      finalLines.push(mapPart + gapA + boardPart + gapB + legendPart);
-    }
-
-    finalLines.push('{white-fg}' + buildMarquee(innerWidth) + '{/}');
-
-    mapBox.setContent(finalLines.join('\n'));
+    mapBox.setContent(out.join('\n'));
     screen.render();
   }
 
-  try {
-    drawFlorida();
-  } catch (error) {
+  // Resize safety (canvas is fixed-size, map is redrawn each frame — resize-safe)
+  try { drawFlorida(); } catch (_) {
     mapBox.setContent('\n MAP BOOT ERROR');
     screen.render();
   }
 
   fetchWeather();
   setInterval(fetchWeather, 600000);
-
-  setInterval(() => {
-    marqueeOffset += 1;
-    try {
-      drawFlorida();
-    } catch (error) {}
-  }, 220);
+  setInterval(() => { try { drawFlorida(); } catch (_) {} }, 220);
 
   return mapBox;
 }

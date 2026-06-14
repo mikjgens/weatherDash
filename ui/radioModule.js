@@ -10,7 +10,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 function createRadio(grid, screen, logBox) {
-  const radioBox = grid.set(0, 0, 2, 4, blessed.box, {
+  const radioBox = grid.set(0, 0, 1, 4, blessed.box, {
     label: ' RADIO (SECURE) ',
     border: { type: 'line' },
     tags: true,
@@ -113,38 +113,33 @@ function createRadio(grid, screen, logBox) {
   }
 
   function renderState() {
+    const innerW = Math.max(30, (radioBox.width || 60) - 4);
+    const nowW   = Math.max(20, innerW - 20); // leave room for time on same line
+
     if (!playlist.length) {
       radioBox.setContent(
-        '\n' +
-        '   {white-fg}○{/} STANDBY  {cyan-fg}▁ ▂ ▁ ▂ ▁{/}\n' +
-        '   {cyan-fg}NOW :{/} NO MEDIA FOUND\n' +
-        '   {white-fg}NEXT:{/} ---\n' +
-        '   {gray-fg}LATR:{/} ---\n' +
-        '   {cyan-fg}TIME:{/} --:-- / --:--\n' +
-        '   {white-fg}[P]{/} PLAY  {white-fg}[O]{/} PAUSE  {white-fg}[N]{/} NEXT  {white-fg}[R]{/} RANDOM'
+        ` {white-fg}○{/} STANDBY  {cyan-fg}▁ ▂ ▁ ▂ ▁{/}  {gray-fg}NO MEDIA{/}\n` +
+        ` {gray-fg}NXT: ---  //  LTR: ---{/}\n` +
+        ` {white-fg}[P]{/} PLAY  {white-fg}[O]{/} PAUSE  {white-fg}[N]{/} NEXT  {white-fg}[R]{/} RANDOM`
       );
       screen.render();
       return;
     }
 
-    const nowLine = getMarqueeText(getCurrentTrackName(), 38);
-    const nextLine = fitLine(getNextTrackName(), 38);
-    const laterLine = fitLine(getLaterTrackName(), 38);
+    const nowLine  = getMarqueeText(getCurrentTrackName(), nowW);
+    const nextLine = fitLine(getNextTrackName(), 30);
+    const laterLine = fitLine(getLaterTrackName(), 30);
 
     let status = '{yellow-fg}STOPPED{/}';
     if (isPlaying && !isPaused) status = '{green-fg}PLAYING{/}';
-    if (isPlaying && isPaused) status = '{yellow-fg}PAUSED{/}';
+    if (isPlaying && isPaused)  status = '{yellow-fg}PAUSED{/}';
 
-    const onAir = (isPlaying && !isPaused) ? '{red-fg}●{/} ON AIR' : '{white-fg}○{/} STANDBY';
+    const onAir = (isPlaying && !isPaused) ? '{red-fg}●{/}' : '{white-fg}○{/}';
 
     const content =
-      '\n' +
-      `   ${onAir}  ${getSignalBars()}  {cyan-fg}${status}{/}\n` +
-      `   {cyan-fg}NOW :{/} ${nowLine}\n` +
-      `   {white-fg}NEXT:{/} ${nextLine}\n` +
-      `   {gray-fg}LATR:{/} ${laterLine}\n` +
-      `   {cyan-fg}TIME:{/} ${getTimeLine()}\n` +
-      `   {white-fg}[P]{/} PLAY  {white-fg}[O]{/} PAUSE  {white-fg}[N]{/} NEXT  {white-fg}[R]{/} RANDOM`;
+      ` ${onAir} ${getSignalBars()}  {cyan-fg}${status}{/}  {cyan-fg}NOW:{/} ${nowLine}  {gray-fg}${getTimeLine()}{/}\n` +
+      ` {white-fg}NXT:{/} ${nextLine}  {gray-fg}//{/}  {gray-fg}LTR:{/} ${laterLine}\n` +
+      ` {white-fg}[P]{/} PLAY  {white-fg}[O]{/} PAUSE  {white-fg}[N]{/} NEXT  {white-fg}[R]{/} RANDOM`;
 
     radioBox.setContent(content);
     screen.render();

@@ -12,6 +12,31 @@ const sharedState = {
   sunset: '--:--'
 };
 
+// Pure-math moon phase — no API needed. Julian-day method.
+function moonAge(date) {
+  const JD = date.getTime() / 86400000 + 2440587.5;
+  const cycle = 29.53058770576;
+  let age = ((JD - 2451549.5) % cycle);
+  if (age < 0) age += cycle;
+  return age; // days since last new moon
+}
+function moonLabel(age) {
+  if (age < 1.85)  return { name: 'NEW MOON',    glyph: '○' };
+  if (age < 7.38)  return { name: 'WAX CRESCENT', glyph: '☽' };
+  if (age < 9.22)  return { name: '1ST QUARTER',  glyph: '◑' };
+  if (age < 14.77) return { name: 'WAX GIBBOUS',  glyph: '●' };
+  if (age < 16.61) return { name: 'FULL MOON',    glyph: '◉' };
+  if (age < 22.15) return { name: 'WAN GIBBOUS',  glyph: '●' };
+  if (age < 23.99) return { name: 'LAST QUARTER', glyph: '◐' };
+  return              { name: 'WAN CRESCENT', glyph: '☾' };
+}
+// Parse "HH:MM" → total minutes since midnight (or null)
+function parseHHMM(s) {
+  if (!s || s === '--:--') return null;
+  const [h, m] = String(s).split(':').map(Number);
+  return isNaN(h) || isNaN(m) ? null : h * 60 + m;
+}
+
 function createClocks(grid, screen) {
   // 1. Local 24-Hour Clock
   const clockLCD = grid.set(0, 7.5, 2, 1.5, contrib.lcd, {
@@ -28,8 +53,6 @@ function createClocks(grid, screen) {
     label: ' CYCLE ',
     border: { type: 'line' },
     tags: true,
-    align: 'center',  
-    valign: 'middle', 
     style: { fg: 'white', border: { fg: 'cyan' } },
     content: ''
   });
@@ -61,9 +84,25 @@ function createClocks(grid, screen) {
     // 2. SUNRISE & SUNSET CYCLE
     // ==========================================
     // This dynamically reads the data pulled by the Weather API!
+    const age  = moonAge(now);
+    const moon = moonLabel(age);
+    const illum = Math.round((1 - Math.cos((age / 29.53) * 2 * Math.PI)) / 2 * 100);
+    const moonColor = moon.name === 'FULL MOON' ? 'yellow' : moon.name === 'NEW MOON' ? 'gray' : 'white';
+
+    const riseMin = parseHHMM(sharedState.sunrise);
+    const setMin  = parseHHMM(sharedState.sunset);
+    let daylightStr = '--h --m';
+    if (riseMin !== null && setMin !== null) {
+      const mins = Math.max(0, setMin - riseMin);
+      daylightStr = `${Math.floor(mins / 60)}h ${mins % 60}m`;
+    }
+
     cycleBox.setContent(
-      ` {cyan-fg}☼{/} ${sharedState.sunrise}\n\n` +
-      ` {yellow-fg}☾{/} ${sharedState.sunset}`
+      ` {cyan-fg}☼{/} {white-fg}${sharedState.sunrise}{/} {gray-fg}RISE{/}\n` +
+      ` {yellow-fg}☾{/} {white-fg}${sharedState.sunset}{/} {gray-fg}SET{/}\n` +
+      ` {gray-fg}DAY{/} {white-fg}${daylightStr}{/}\n` +
+      ` {${moonColor}-fg}${moon.glyph}{/} {white-fg}${moon.name}{/}\n` +
+      ` {gray-fg}ILL{/} {white-fg}${illum}%{/}`
     );
 
     // ==========================================

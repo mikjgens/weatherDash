@@ -1,5 +1,6 @@
 const blessed = require('blessed');
-const https = require('https');
+const https   = require('https');
+const store   = require('../core/store');
 
 function createAlerts(grid, screen, logBox) {
   const alertBox = grid.set(8, 9, 3, 3, blessed.box, {
@@ -45,6 +46,7 @@ function createAlerts(grid, screen, logBox) {
   const ALERT_REFRESH_MS = 2 * 60 * 1000;
 
   let activeAlerts = [];
+  let lastFetchTime = Date.now();
   let blinkOn = false;
   let pulseTick = 0;
   let tickerOffset = 0;
@@ -130,6 +132,15 @@ function createAlerts(grid, screen, logBox) {
         tickerText = buildTickerMessages(activeAlerts).join(tickerSpacer) + tickerSpacer;
         tickerOffset = 0;
 
+        // publish to signal core so other modules (SIGNAL FEED panel) can read it
+        const lead = activeAlerts[0];
+        store.setSignal('alerts', {
+          count: activeAlerts.length,
+          maxSeverity: lead ? (lead.properties.severity || 'Unknown') : null,
+          lead: lead ? (lead.properties.event || '') : null
+        });
+
+        lastFetchTime = Date.now();
         if (logBox) logBox.log(`ALERT FEED OK: ${activeAlerts.length} ACTIVE FL ALERTS`);
       },
       (err) => {
@@ -166,8 +177,19 @@ function createAlerts(grid, screen, logBox) {
 
   function renderDossier() {
     if (!activeAlerts.length) {
+      const now = new Date();
+      const fetchAge = Math.round((Date.now() - lastFetchTime) / 60000);
+      const nextMin = ALERT_REFRESH_MS / 60000;
       dossierBox.setContent(
-        '\n\n{center}{gray-fg}NO ACTIVE FLORIDA ALERTS{/}\n{green-fg}NWS ONLINE - FEED OK{/}{/center}'
+        '{green-fg}ALL CLEAR — NO ACTIVE FL WARNINGS{/}\n' +
+        '{gray-fg}─────────────────────────────{/}\n' +
+        `{cyan-fg}NWS FEED{/}  {white-fg}ONLINE{/}  {gray-fg}last checked ${fetchAge}m ago{/}\n` +
+        `{cyan-fg}REFRESH{/}  {gray-fg}every ${nextMin} min{/}\n` +
+        '{cyan-fg}REGION{/}   {white-fg}STATE OF FLORIDA (NWS){/}\n' +
+        '{cyan-fg}SCOPE{/}    {white-fg}TORNADO · FLOOD · HURRICANE{/}\n' +
+        '         {white-fg}HEAT · MARINE · FREEZE{/}\n' +
+        '{gray-fg}─────────────────────────────{/}\n' +
+        '{green-fg}MONITOR ARMED{/}'
       );
       return;
     }
