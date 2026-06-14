@@ -26,6 +26,7 @@ const { createSeismic } = require('./ui/seismicModule');
 const { createMarket } = require('./ui/marketModule');
 const { createRadio } = require('./ui/radioModule');
 const { createScreensaver } = require('./ui/screensaverModule');
+const { createHourlyChime } = require('./ui/chimeModule');
 
 function playStartupSound(logBox) {
   const soundPath = path.join(__dirname, 'sfx', 'welcomeAOL.mp3');
@@ -118,6 +119,11 @@ createSeismic(grid, screen, logBox);
 createAlerts(grid, screen, logBox);
 const weatherVoice = createWeatherVoice(screen, logBox, avatarTranscript, radioControls);
 
+// Town-clock chime: the Bells voice strikes and announces each hour, on the
+// hour. Coordinates with the weather brief so the two never talk over each
+// other. Toggle with [C].
+const hourlyChime = createHourlyChime(screen, logBox, weatherVoice);
+
 // Tactical matrix screensaver (ascii-terminal-animation-pack) — opt-in via [M];
 // any key returns to the dashboard. Never auto-starts.
 const screensaver = createScreensaver(screen, logBox);
@@ -129,7 +135,7 @@ screen.on('keypress', (ch, key) => {
 });
 
 grid.set(11, 0, 1, 12, blessed.box, {
-  content: ' [P]: PLAY/PAUSE   [N]: NEXT TRACK   [B]: WEATHER BRIEF / MUTE   [M]: MATRIX   [ESC]: EXIT SYSTEM ',
+  content: ' [P]: PLAY/PAUSE   [N]: NEXT TRACK   [B]: WEATHER BRIEF / MUTE   [C]: HOURLY CHIME   [M]: MATRIX   [ESC]: EXIT SYSTEM ',
   style: { fg: 'black', bg: 'cyan' }
 });
 
@@ -185,6 +191,9 @@ logBox.log('FL WARNING SIREN ARMED - NWS ALERT FEED ACTIVE');
 screen.key(['escape', 'C-c', 'q'], () => {
   if (weatherVoice && typeof weatherVoice.stop === 'function') {
     weatherVoice.stop();
+  }
+  if (hourlyChime && typeof hourlyChime.stop === 'function') {
+    hourlyChime.stop();
   }
   screensaver.stop();
   screen.destroy();

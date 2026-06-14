@@ -24,6 +24,8 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
 - **Voice weather brief** — press `B` for a spoken forecast; press `B` again
   while it's playing to mute/unmute the voice (a small `[MUTED]` tag shows on
   the transcript panel)
+- **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
+  voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — plays original music from the `music/` folder
 - **Intel feed** — a live log of what the system is doing
 
@@ -68,6 +70,7 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `N` | Next track |
 | `R` | Random track |
 | `B` | Speak a weather brief; press again while it plays to mute / unmute the voice |
+| `C` | Toggle the hourly chime on / off |
 | `M` | Toggle the matrix screensaver |
 | `Esc` / `q` / `Ctrl-C` | Exit |
 
