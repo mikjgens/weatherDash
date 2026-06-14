@@ -98,6 +98,11 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
   let isSpeaking = false;
   let isAlertSoundPlaying = false;
 
+  // Set true while another module (e.g. the hourly chime) is using the
+  // speakers, so a brief won't start on top of it. The chime checks isBusy()
+  // before ringing; this flag is the reverse guard so [B] yields to a chime.
+  let externalAudioActive = false;
+
   // Persistent on/off toggle for spoken audio, flipped with [B] (see the key
   // handler). When muted, `say`/`afplay` is suppressed and the brief flows
   // silently (the transcript keeps typing). Survives across briefs until toggled.
@@ -535,6 +540,18 @@ This concludes the coastal forecast for ${areaName}.
     }
   }
 
+  // True while a weather brief is actively talking — the hourly chime checks
+  // this and waits rather than ringing over a brief.
+  function isBusy() {
+    return isSpeaking || isAlertSoundPlaying;
+  }
+
+  // Let another audio source (the hourly chime) claim the speakers so a brief
+  // won't start on top of it.
+  function setExternalAudioActive(state) {
+    externalAudioActive = !!state;
+  }
+
   function runSegment(speakerName, title, voice, rate, spokenText, done) {
     const transcriptText = cleanForTranscript(spokenText);
     const estimatedDurationMs = estimateSpeechDurationMs(spokenText, rate);
@@ -557,6 +574,11 @@ This concludes the coastal forecast for ${areaName}.
   function speakLatestBrief() {
     if (isSpeaking || isAlertSoundPlaying) {
       if (logBox) logBox.log('VOICE WX: BRIEF ALREADY IN PROGRESS.');
+      return;
+    }
+
+    if (externalAudioActive) {
+      if (logBox) logBox.log('VOICE WX: HOLD - HOURLY CHIME IS RINGING.');
       return;
     }
 
@@ -673,7 +695,9 @@ This concludes the coastal forecast for ${areaName}.
   return {
     speakLatestBrief,
     refreshAllWeather,
-    stop
+    stop,
+    isBusy,
+    setExternalAudioActive
   };
 }
 
