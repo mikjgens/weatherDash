@@ -27,6 +27,7 @@ const { createAlerts } = require('./ui/alertsModule');
 const { createSeismic } = require('./ui/seismicModule');
 const { createMarket } = require('./ui/marketModule');
 const { createRadio } = require('./ui/radioModule');
+const { createSignalFeed } = require('./ui/signalFeedModule');
 const { createScreensaver } = require('./ui/screensaverModule');
 const { createHourlyChime } = require('./ui/chimeModule');
 
@@ -105,6 +106,7 @@ setTimeout(() => {
   }
 }, 2000);
 createMarket(grid, screen, logBox);
+createSignalFeed(grid, screen);
 createClocks(grid, screen);
 
 const auxBox = grid.set(2, 4, 6, 4, blessed.box, {

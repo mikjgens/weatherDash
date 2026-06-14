@@ -21,7 +21,7 @@ function createRadar(grid, screen, logBox) {
 
   const rosterBox = blessed.box({
     parent: airspaceBox,
-    top: 2, left: 1, width: '32%', height: '78%',
+    top: 2, left: 1, width: '32%', height: '85%',
     tags: true, border: { type: 'line' },
     style: { fg: 'white', border: { fg: 'cyan' }, bg: 'black' },
     label: ' ROSTER '
@@ -29,10 +29,19 @@ function createRadar(grid, screen, logBox) {
 
   const detailBox = blessed.box({
     parent: airspaceBox,
-    top: 2, left: '34%', width: '64%', height: '78%',
+    top: 2, left: '34%', width: '64%', height: '85%',
     tags: true, border: { type: 'line' },
     style: { fg: 'white', border: { fg: 'magenta' }, bg: 'black' },
     label: ' ACTIVE ANALYSIS '
+  });
+
+  // Fleet stats strip — fills the dead space below the sub-boxes
+  const fleetStatsBox = blessed.box({
+    parent: airspaceBox,
+    bottom: 1, left: 1, width: '97%', height: 3,
+    tags: true, border: { type: 'line' },
+    style: { fg: 'white', border: { fg: 'green' }, bg: 'black' },
+    label: ' FLEET STATS '
   });
 
   const FL_MIN_LAT = 27.0;
@@ -194,10 +203,14 @@ function createRadar(grid, screen, logBox) {
 
   function renderRoster() {
     if (!activeFlights.length) { rosterBox.setContent('{grey-fg}NO TRAFFIC{/}'); return; }
-    if (holdTick === 1 && activeFlights.length > 8) rosterScrollOffset = (rosterScrollOffset + 1) % activeFlights.length;
-    rosterBox.setContent(Array.from({ length: 8 }, (_, i) => {
+    const visRows = Math.max(6, (rosterBox.height || 12) - 2);
+    if (holdTick === 1 && activeFlights.length > visRows) rosterScrollOffset = (rosterScrollOffset + 1) % activeFlights.length;
+    rosterBox.setContent(Array.from({ length: visRows }, (_, i) => {
       const idx = (rosterScrollOffset + i) % activeFlights.length;
-      return `${idx === currentFlightIndex ? '{red-bg}{black-fg} > {/}' : '{cyan-fg} > {/}'} {white-fg}${padRight(activeFlights[idx].rosterText, 12)}{/}`;
+      const f = activeFlights[idx];
+      const altK = f.altitudeNum >= 1000 ? Math.round(f.altitudeNum / 1000) + 'k' : String(f.altitudeNum);
+      const active = idx === currentFlightIndex;
+      return `${active ? '{red-bg}{black-fg}>{/}' : '{cyan-fg}>{/}'} {white-fg}${padRight(f.rosterText, 9)}{/}{gray-fg}${altK.padStart(4)}{/}`;
     }).join('\n'));
   }
 
@@ -214,6 +227,33 @@ function createRadar(grid, screen, logBox) {
     detailBox.setContent(lines.join('\n'));
   }
 
+  function renderFleetStats() {
+    if (!activeFlights.length) {
+      fleetStatsBox.setContent('{gray-fg}AWAITING RADAR SWEEP...{/}');
+      return;
+    }
+    const altitudes = activeFlights.map(f => f.altitudeNum).filter(a => a > 0);
+    const speeds = activeFlights.map(f => parseInt((f.speed && f.speed.text) || '0', 10)).filter(s => s > 0);
+    const avgAlt = altitudes.length ? Math.round(altitudes.reduce((a, b) => a + b, 0) / altitudes.length) : 0;
+    const maxAlt = altitudes.length ? Math.max(...altitudes) : 0;
+    const avgSpd = speeds.length ? Math.round(speeds.reduce((a, b) => a + b, 0) / speeds.length) : 0;
+    const maxSpd = speeds.length ? Math.max(...speeds) : 0;
+    const groundCount = activeFlights.filter(f => f.status && f.status.text === 'ON GROUND').length;
+    const climbCount  = activeFlights.filter(f => f.vertical && f.vertical.text && f.vertical.text.startsWith('CLIMB')).length;
+    const descCount   = activeFlights.filter(f => f.vertical && f.vertical.text && f.vertical.text.startsWith('DESC')).length;
+    const countries = [...new Set(activeFlights.map(f => f.country && f.country.text).filter(Boolean))];
+    const countryStr = countries.slice(0, 4).join(' / ');
+
+    fleetStatsBox.setContent(
+      `{cyan-fg}AVG ALT{/} {yellow-fg}${avgAlt.toLocaleString()}ft{/}  ` +
+      `{cyan-fg}MAX{/} {yellow-fg}${maxAlt.toLocaleString()}ft{/}  ` +
+      `{cyan-fg}AVG SPD{/} {yellow-fg}${avgSpd}mph{/}  ` +
+      `{cyan-fg}MAX{/} {yellow-fg}${maxSpd}mph{/}  ` +
+      `{green-fg}↑${climbCount}{/} {red-fg}↓${descCount}{/} {gray-fg}GND:${groundCount}{/}` +
+      `  {magenta-fg}ORIGIN: ${countryStr || 'N/A'}{/}`
+    );
+  }
+
   function updateAnimationState() {
     if (!activeFlights.length) return;
     if (phase === 'reveal') { if (++revealTick >= (detailFields.length + 1) * 3) { phase = 'hold'; revealTick = 0; holdTick = 0; } }
@@ -224,7 +264,7 @@ function createRadar(grid, screen, logBox) {
   fetchAirspace(); // self-schedules subsequent sweeps with adaptive backoff
   // 50ms = 20fps, the skill's ceiling (was 40ms/25fps — over the cap for no
   // visible gain).
-  setInterval(() => { try { updateAnimationState(); renderHeader(); renderRoster(); renderDetailCard(); screen.render(); } catch (_) {} }, 50);
+  setInterval(() => { try { updateAnimationState(); renderHeader(); renderRoster(); renderDetailCard(); renderFleetStats(); screen.render(); } catch (_) {} }, 50);
   return airspaceBox;
 }
 

@@ -15,13 +15,29 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
 
 ## What's on screen
 
-- **Florida map** with live markers
+- **FL Theater** — the centerpiece weather panel for **Clermont, FL** home base,
+  stacked top to bottom:
+  - a **forecast header** (current temp, feels-like, wind + gusts, UV, rain
+    chance, humidity, dew point, today's high/low, cloud, visibility, pressure)
+  - an **hourly strip** — the next 14 hours of temperature, rain chance, and
+    cloud cover, each colour-coded
+  - a **full-width braille heat map of Florida** with every city drawn as a dot
+    coloured by its live temperature, plus aircraft overhead as ▲ markers
+  - a **temperature colour scale** and a **statewide hot/cool ranking**
+- **Signal feed** — a one-glance summary line for every live system: the
+  strongest earthquake, active FL alerts, Bitcoin + the day's biggest market
+  mover, and the aircraft count overhead
 - **Seismic activity** — global earthquakes from USGS, with a data table
   showing magnitude, depth, region, age, and tsunami flags
-- **FL warning siren** — live National Weather Service alerts
-- **Market watch** — live crypto prices (CoinGecko)
-- **Aircraft radar** — planes overhead (OpenSky)
-- **World clocks**
+- **FL warning siren** — live National Weather Service alerts; when all-clear it
+  shows the feed status, refresh cadence, and what it's watching for
+- **Market watch** — live crypto prices for 12 assets across two auto-flipping
+  pages, with 1-hour / 24-hour / 7-day change, volume, and market cap (CoinGecko)
+- **Aircraft radar** — planes overhead (OpenSky), with a per-aircraft analysis
+  card and a **fleet-stats** footer (average/max altitude and speed, climb/
+  descent counts, origin countries)
+- **World clocks** — plus a **cycle** box with sunrise, sunset, daylight length,
+  and the current moon phase + illumination (computed, no API)
 - **Live broadcast network** — a little newsroom of five characters that read
   the real data out loud. There's no AI writing this: every line is built from
   the live numbers by a "delight engine," so it sounds like a real broadcast but
@@ -38,11 +54,12 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   Press the same key again while it's playing to mute/unmute (a `[MUTED]` tag
   shows on the transcript panel). The radio automatically ducks while anyone's
   talking, then comes back when they're done.
-- **Signal-core avatar** — a braille **mecha robot face** that fills the panel:
-  V-fin crest, twin scanning camera eyes, a vented respirator mouth, all in
-  dense braille armor. When an anchor speaks, its mouth-grille pulses to the
-  voice and its eyes glow in that anchor's color. Press **1–6** to swap it for
-  alternate visualizers (3D torus, orbiting system, DNA helix, warp, swarm).
+- **Signal-core avatar** — a minimal **negative-space robot face** in braille:
+  a thin screen frame with simple expressive eyes and a mouth floating in empty
+  space. When an anchor speaks, the mouth opens to the voice and the face tints
+  to that anchor's colour; live weather subtly drives its idle motion. Press
+  **1–6** to swap it for alternate visualizers (robot, 3D torus, orbiting
+  system, DNA helix, warp, swarm).
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — plays original music from the `music/` folder

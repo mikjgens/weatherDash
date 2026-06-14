@@ -1,6 +1,7 @@
 // =========================================================
 // MARKET WATCH & NEWS MODULE (marketModule.js)
-// 6 Hardcoded global assets, paged in groups of 3 
+// 12 assets paged in groups of 6 (real page flip)
+// Columns: ASSET PRICE 1H 24H 7D VOL MCAP
 // Mechanical "split-flap" text rolling animation
 // Data: CoinGecko (markets) + RSS2JSON (news headlines)
 // =========================================================
@@ -28,7 +29,10 @@ function createMarket(grid, screen, logBox) {
     content: 'LOADING GLOBAL HEADLINES...'
   });
 
-  const PRICES_URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,ripple,binancecoin,usd-coin';
+  // 12 diverse assets; price_change_percentage=1h,7d unlocks the extra change fields
+  const PRICES_URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd' +
+    '&ids=bitcoin,ethereum,solana,ripple,binancecoin,dogecoin,cardano,avalanche-2,chainlink,polkadot,uniswap,litecoin' +
+    '&price_change_percentage=1h,7d&order=market_cap_desc';
   // Local-first: Google News RSS scoped to Central Florida (Clermont/Orlando).
   // Google News RSS is reliable, no-key, and supports location queries — far
   // more "home base" than a global wire. Consumed by both the ticker and the
@@ -48,19 +52,20 @@ function createMarket(grid, screen, logBox) {
     return t.length > 0;
   }
 
-  const TARGET_ORDER = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'USDC'];
+  const TARGET_ORDER = ['BTC','ETH','SOL','XRP','BNB','DOGE','ADA','AVAX','LINK','DOT','UNI','LTC'];
+  const PAGE_SIZE = 6;   // assets shown at once; 2 pages × 6 = 12 total
 
   let prices = [];
   let fullTickerText = 'LOADING GLOBAL HEADLINES...   ///   ';
   let tickerOffset = 0;
-  
-  // Animation states
-  let pageIndex = 0;           // 0 or 1 (for groups 1-3, 4-6)
-  let phase = 'hold';          // 'hold' -> 'rolling'
+
+  // Animation states — pageIndex now drives real slice offset
+  let pageIndex = 0;           // 0 or 1
+  let phase = 'hold';          // 'hold' → 'rolling' → flip
   let transitionTick = 0;
-  
-  const HOLD_TICKS = 50;       // Stay solid for 5 seconds (at 100ms per tick)
-  const ROLL_TICKS = 8;        // Fast 0.8 second mechanical "rolling" effect
+
+  const HOLD_TICKS = 60;       // 6 s per page at 100ms/tick
+  const ROLL_TICKS = 8;        // 0.8 s mechanical roll
   
   // The characters the "flaps" roll through before stopping
   const ROLL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -102,14 +107,20 @@ function createMarket(grid, screen, logBox) {
             let mapped = parsed.map(c => ({
               name: c.symbol.toUpperCase(),
               price: c.current_price,
+              change1h: c.price_change_percentage_1h_in_currency || 0,
               change: c.price_change_percentage_24h || 0,
+              change7d: c.price_change_percentage_7d_in_currency || 0,
               vol: c.total_volume || 0,
               mcap: c.market_cap || 0,
-              high: c.high_24h || 0
+              low: c.low_24h || 0
             }));
-            
-            prices = mapped.sort((a, b) => TARGET_ORDER.indexOf(a.name) - TARGET_ORDER.indexOf(b.name));
-            if (logBox) logBox.log('MARKET: 6 CORE ASSETS SYNCED');
+
+            prices = mapped.sort((a, b) => {
+              const ai = TARGET_ORDER.indexOf(a.name);
+              const bi = TARGET_ORDER.indexOf(b.name);
+              return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+            });
+            if (logBox) logBox.log(`MARKET: ${prices.length} ASSETS SYNCED`);
 
             // publish the headline to the signal core (consumed by the Lee anchor):
             // bitcoin's level + the day's biggest mover by absolute 24h change.
@@ -168,49 +179,49 @@ function createMarket(grid, screen, logBox) {
     req.setTimeout(8000, () => req.destroy());
   }
 
+  function fmtPct(val) {
+    const sign = val >= 0 ? '+' : '';
+    return sign + val.toFixed(1) + '%';
+  }
+  function pctColor(val) { return val >= 0 ? 'green' : 'red'; }
+
   function renderMarket() {
     if (!prices.length) return;
 
-    let out = '{cyan-fg}ASSET  PRICE       24H     VOL      M.CAP    24H HI{/}\n';
-    out += '{gray-fg}───────────────────────────────────────────────────────{/}\n';
+    const pageNum = pageIndex + 1;
+    const totalPages = Math.ceil(prices.length / PAGE_SIZE);
+    const pageItems = prices.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE);
 
-    // Full-screen has room for the whole board — show all six assets at once
-    // (no more 3-at-a-time paging). The split-flap roll still shimmers them all
-    // on each refresh cycle.
-    const pageItems = prices.slice(0, 6);
+    let out = `{cyan-fg}ASSET  PRICE        1H      24H     7D      VOL      MCAP{/}  {gray-fg}[${pageNum}/${totalPages}]{/}\n`;
+    out += '{gray-fg}─────────────────────────────────────────────────────────────{/}\n';
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < PAGE_SIZE; i++) {
       const p = pageItems[i];
-      if (!p) {
-        out += '\n'; 
-        continue;
-      }
+      if (!p) { out += '\n'; continue; }
 
       const priceStr = '$' + p.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const isUp = p.change >= 0;
-      const cColor = isUp ? 'green' : 'red';
-      const cSign = isUp ? '+' : '';
-      const changeStr = cSign + p.change.toFixed(1) + '%';
-      const volStr = formatCompact(p.vol);
+      const ch1h  = fmtPct(p.change1h);
+      const ch24h = fmtPct(p.change);
+      const ch7d  = fmtPct(p.change7d);
+      const volStr  = formatCompact(p.vol);
       const mcapStr = formatCompact(p.mcap);
-      const highStr = '$' + p.high.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
       if (phase === 'rolling') {
-        // Fast, random alphanumeric cycling while maintaining spaces and punctuation
-        out += `{gray-fg}${generateRoll(p.name).padEnd(6)}{/}` + 
-               `{gray-fg}${generateRoll(priceStr).padEnd(12)}{/}` + 
-               `{gray-fg}${generateRoll(changeStr).padEnd(8)}{/}` + 
-               `{gray-fg}${generateRoll(volStr).padEnd(9)}{/}` + 
-               `{gray-fg}${generateRoll(mcapStr).padEnd(9)}{/}` + 
-               `{gray-fg}${generateRoll(highStr)}{/}\n`;
+        out += `{gray-fg}${generateRoll(p.name).padEnd(6)}{/}` +
+               `{gray-fg}${generateRoll(priceStr).padEnd(13)}{/}` +
+               `{gray-fg}${generateRoll(ch1h).padEnd(8)}{/}` +
+               `{gray-fg}${generateRoll(ch24h).padEnd(8)}{/}` +
+               `{gray-fg}${generateRoll(ch7d).padEnd(8)}{/}` +
+               `{gray-fg}${generateRoll(volStr).padEnd(9)}{/}` +
+               `{gray-fg}${generateRoll(mcapStr)}{/}\n`;
       } else {
-        // Clean hold
-        out += `{yellow-fg}${p.name.padEnd(6)}{/}` + 
-               `{white-fg}${priceStr.padEnd(12)}{/}` + 
-               `{${cColor}-fg}${changeStr.padEnd(8)}{/}` + 
-               `{white-fg}${volStr.padEnd(9)}{/}` + 
-               `{white-fg}${mcapStr.padEnd(9)}{/}` + 
-               `{gray-fg}${highStr}{/}\n`;
+        out += `{yellow-fg}${p.name.padEnd(6)}{/}` +
+               `{white-fg}${priceStr.padEnd(13)}{/}` +
+               `{${pctColor(p.change1h)}-fg}${ch1h.padEnd(8)}{/}` +
+               `{${pctColor(p.change)}-fg}${ch24h.padEnd(8)}{/}` +
+               `{${pctColor(p.change7d)}-fg}${ch7d.padEnd(8)}{/}` +
+               `{white-fg}${volStr.padEnd(9)}{/}` +
+               `{white-fg}${mcapStr}{/}\n`;
       }
     }
 
