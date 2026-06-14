@@ -22,7 +22,7 @@ There is **no CI, no test framework, and no linter**. Verification = `node -c` o
 - **`ui/*.js`** — one self-contained panel each. A module exports a `create*(grid, screen, logBox?)` function that places its widgets on the grid and starts **its own** `setInterval` paint loop (40–250ms) and `https` data fetches. Modules are independent; there is no central render loop (despite what `IMPLEMENTATION_GUIDE.md` proposes — that's an unbuilt plan).
 - **`core/store.js`** — a singleton `EventEmitter` for cross-module state. Currently only used for map markers/target.
 - **`data/florida_geo.json`** — GeoJSON outline for the Florida braille map.
-- **`sfx/`, `music/`** — bundled audio (startup sound, radio tracks).
+- **`sfx/`, `music/`** — bundled audio (startup sound, radio tracks). The `music/` soundtrack is original work by Mikel Jorgensen — see [music/CREDITS.md](music/CREDITS.md). The radio auto-discovers any audio file dropped in `music/`, so no code change is needed to add/remove tracks.
 
 ### Live modules (wired in `app.js`) and their grid cells
 `createFloridaMap` (2,0,6,4), `createClocks` (top row), `createRadar` (5,8,3,4), `createMarket` (0,4,2,4), `createSeismic` (8,3,3,5), `createAlerts` (8,9,3,3), `createRadio` (0,0,2,4), `createWeatherVoice` (no grid cell — drives the avatar), `createAvatarTranscriptModule` + `avatarAnimationModule` (in the AUX box at 2,4,6,4), `logBox`/INTEL FEED (8,0,3,3), `createScreensaver` (full-screen matrix overlay — opt-in via [M], hidden by default).
