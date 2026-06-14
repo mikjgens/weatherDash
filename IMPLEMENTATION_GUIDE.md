@@ -22,7 +22,7 @@ A single-screen macOS terminal dashboard on `blessed` + `blessed-contrib`, laid 
 | Clocks / sun cycle | `ui/clockModule.js` | top row | local + open-meteo (sun times) |
 | Florida heat map | `ui/floridaMap.js` | `2,0,6,4` | open-meteo (per city) |
 | Local telemetry | `ui/floridaMap.js` | `2,8,3,4` | open-meteo |
-| Aux / avatar | `ui/avatarTranscriptModule.js` (+ `avatarAnimationModule.js`) | `2,4,6,4` | driven by voice module |
+| Aux / avatar | `ui/avatarTranscriptModule.js` (+ `avatarAnimationModule.js`) | `2,4,6,4` | signal core (live data) + voice module |
 | Airspace radar | `ui/radarModule.js` | `5,8,3,4` | OpenSky (anonymous) |
 | Seismic map + events | `ui/seismicModule.js` | `8,3,3,5` | USGS GeoJSON |
 | Florida alert siren | `ui/alertsModule.js` | `8,9,3,3` | NWS `api.weather.gov` |
@@ -57,6 +57,11 @@ Done 2026-06-14:
 - **Lee is reactive** — `buildInlandBrief`/`buildMarineBrief` return `{text, facts}`; Lee scores reactions to what Alex and Samantha just said, leads with the spiciest, and breaks the fourth wall using the **signal core** (`core/store.js` `state.signals`, published by the seismic/market/radar/news panels). Glitchy Florida-man persona.
 - **News localized** — the market panel's news feed is now Google News scoped to Orlando/Clermont, feeding both the ticker and Walter's broadcast.
 - **Radio ducking** — [ui/radioModule.js](ui/radioModule.js) exposes `duckForBroadcast`/`unduckAfterBroadcast`; any broadcast lowers the music **volume** (180 → 55 on VLC's 0-256 scale) so the anchors talk over a soft musical bed, then restores it. The music never pauses; muting an anchor mid-brief swells the music back up, unmuting re-ducks.
+
+### Full-screen + living avatar (added 2026-06-14)
+
+- **Full-screen target 271×75** — `app.js` now forces `\x1b[8;75;271t` (was 200×56) for a set-and-forget full-screen console; the min-size overlay threshold moved to 200×54. The 12×12 grid is fractional so panels scale up automatically; per-panel content centering on the larger canvas is a future polish item (needs eyes on the screen).
+- **Data-driven avatar** — [ui/avatarAnimationModule.js](ui/avatarAnimationModule.js) fully rebuilt from a fixed lifeless plasma into a living braille field that renders `store.getSignals()` every frame: wind→flow, temp→color, humidity→density, CAPE→turbulence, barometer→breathing, market→border color, a quake→shockwave, aircraft→drifting dots; speaking switches to a per-anchor reactive waveform with a "signal acquire" power-up. Sizes to its box. The `weather` signal is published by the voice module's `publishWeatherSignal()`.
 
 ---
 
