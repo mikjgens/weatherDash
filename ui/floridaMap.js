@@ -11,6 +11,7 @@ const path = require('path');
 const https = require('https');
 
 const { sharedState } = require('./clockModule');
+const store = require('../core/store');
 
 // =========================================================
 // CITY TEMPERATURE PROBES
@@ -439,7 +440,14 @@ function createFloridaMap(grid, screen, logBox) {
       };
     });
 
-    return { mapLines, cityDots };
+    // Expose the projection + char conversion so live data (aircraft) can be
+    // mapped onto the same braille grid as the city dots.
+    function projectToChar(lon, lat) {
+      const [cx, cy] = project(lon, lat);
+      return { x: Math.floor(cx / 2), y: Math.floor(cy / 4) };
+    }
+
+    return { mapLines, cityDots, projectToChar };
   }
 
   // Subdivide the panel's dead centre space with a live statewide board: all
@@ -474,16 +482,29 @@ function createFloridaMap(grid, screen, logBox) {
       return;
     }
 
-    const { mapLines, cityDots } = baseMap;
+    const { mapLines, cityDots, projectToChar } = baseMap;
 
-    // Overlay city dots with their CURRENT temperature colors — the only part
-    // of the map that changes frame to frame.
+    // Live aircraft positions from the radar feed, projected onto the same grid
+    // — real planes flying over the state right now (updates each radar sweep).
+    const sig = store.getSignals() || {};
+    const flightDots = (sig.radar && Array.isArray(sig.radar.flights) ? sig.radar.flights : [])
+      .map(f => projectToChar(f.lon, f.lat))
+      .filter(d => d.x >= 0 && d.x < 38 && d.y >= 0);
+
+    // Overlay city dots (temperature-colored) and aircraft markers — the only
+    // parts of the map that change frame to frame.
     const decoratedMapLines = mapLines.map((line, rowIndex) => {
       const chars = line.split('');
 
       cityDots.forEach(dot => {
         if (dot.y === rowIndex && dot.x >= 0 && dot.x < chars.length) {
           chars[dot.x] = `{${getTempHex(CITIES[dot.cityIndex].temp)}-fg}●{/}`;
+        }
+      });
+
+      flightDots.forEach(dot => {
+        if (dot.y === rowIndex && dot.x >= 0 && dot.x < chars.length) {
+          chars[dot.x] = `{yellow-fg}▲{/}`;
         }
       });
 

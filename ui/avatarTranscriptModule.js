@@ -1,5 +1,6 @@
 const blessed = require('blessed');
 const createAvatarAnimationModule = require('./avatarAnimationModule');
+const store = require('../core/store');
 
 function createAvatarTranscriptModule(parentBox, screen) {
   const shellBox = blessed.box({
@@ -48,6 +49,43 @@ function createAvatarTranscriptModule(parentBox, screen) {
   let typingTimer = null;
   let currentTranscript = '';
   let speechActive = false;
+  let broadcasting = false;
+
+  // When no anchor is on the air, the transcript panel is dead space. Fill it
+  // with a live STATION STANDBY board pulled from the signal core, refreshed on
+  // a slow timer. Replaced the old static "Awaiting voice traffic..." idle text.
+  function buildStandbyBoard() {
+    const s = store.getSignals() || {};
+    const w = s.weather || {}, m = s.market || {}, q = s.seismic || {}, r = s.radar || {}, n = s.news || {};
+    const L = ['{cyan-fg}━━━ STATION STANDBY ━━━{/}', ''];
+    if (typeof w.temp === 'number') {
+      L.push(`{white-fg}CLERMONT{/}   ${Math.round(w.temp)}°F` +
+        (typeof w.feelsLike === 'number' ? `  feels ${Math.round(w.feelsLike)}°` : '') +
+        (typeof w.humidity === 'number' ? `  ${Math.round(w.humidity)}% RH` : ''));
+    }
+    if (typeof w.windMph === 'number') {
+      L.push(`{white-fg}WIND{/}       ${Math.round(w.windMph)} mph` +
+        (typeof w.cape === 'number' && w.cape >= 1000 ? '   {red-fg}⚡ STORM FUEL{/}' : ''));
+    }
+    if (m.btc && typeof m.btc.change === 'number') {
+      const up = m.btc.change >= 0;
+      L.push(`{white-fg}BTC{/}        $${Math.round(m.btc.price).toLocaleString()}  {${up ? 'green' : 'red'}-fg}${up ? '+' : ''}${m.btc.change.toFixed(1)}%{/}`);
+    }
+    if (m.mover && typeof m.mover.change === 'number') {
+      const up = m.mover.change >= 0;
+      L.push(`{white-fg}TOP MOVER{/}  ${m.mover.name} {${up ? 'green' : 'red'}-fg}${up ? '+' : ''}${m.mover.change.toFixed(1)}%{/}`);
+    }
+    if (typeof q.mag === 'number') L.push(`{white-fg}SEISMIC{/}    M${q.mag.toFixed(1)}  ${String(q.place || '').slice(0, 24)}`);
+    if (typeof r.count === 'number') L.push(`{white-fg}AIRSPACE{/}   ${r.count} tracks overhead`);
+    L.push('');
+    if (n.headlines && n.headlines.length) {
+      L.push('{cyan-fg}── CENTRAL FLORIDA WIRE ──{/}');
+      n.headlines.slice(0, 5).forEach(h => L.push(`{gray-fg}›{/} ${String(h).slice(0, 50)}`));
+    }
+    L.push('');
+    L.push('{gray-fg}STANDING BY — [B] weather  [I] news  [K] market  [T] full broadcast{/}');
+    return L.join('\n');
+  }
 
   function renderTranscript(extraFooter = '') {
     let body = currentTranscript;
@@ -68,6 +106,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
   }
 
   function clearTranscriptForNewSession() {
+    broadcasting = true;
     if (typingTimer) {
       clearInterval(typingTimer);
       typingTimer = null;
@@ -86,6 +125,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
   }
 
   function beginSegment(speakerName, title) {
+    broadcasting = true;
     avatar.setSpeaker(speakerName);
 
     if (!currentTranscript.trim()) {
@@ -169,6 +209,8 @@ function createAvatarTranscriptModule(parentBox, screen) {
     avatar.setTalking(false);
     currentTranscript += getTimeStampLine('BROADCAST END:');
     renderTranscript('{green-fg}Transmission archived in aux buffer.{/green-fg}');
+    // Return to the live standby board a few seconds after sign-off.
+    setTimeout(() => { broadcasting = false; currentTranscript = ''; }, 8000);
   }
 
   function abortTyping() {
@@ -178,17 +220,31 @@ function createAvatarTranscriptModule(parentBox, screen) {
     }
 
     speechActive = false;
+    broadcasting = false;
+    currentTranscript = '';
     avatar.setTalking(false);
     renderTranscript('{red-fg}Transmission interrupted.{/red-fg}');
   }
 
   function resetToIdle() {
     abortTyping();
+    broadcasting = false;
     currentTranscript = '';
     renderTranscript();
     avatar.reset();
     screen.render();
   }
+
+  // Idle refresher: while nobody's on the air, show the live standby board.
+  setInterval(() => {
+    try {
+      if (!broadcasting && !speechActive) {
+        transcriptBox.setContent(buildStandbyBoard());
+        transcriptBox.setScrollPerc(0);
+        screen.render();
+      }
+    } catch (_) { /* skip a bad standby frame */ }
+  }, 1500);
 
   // Subtle audio-mute marker in the transcript label, toggled from the voice
   // module when the operator mutes a live brief with [B].
