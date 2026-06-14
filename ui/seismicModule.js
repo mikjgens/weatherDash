@@ -12,8 +12,10 @@ const https = require('https');
 
 function createSeismic(grid, screen, logBox) {
 
-  // Map must be placed directly on the grid
-  const worldMap = grid.set(8, 3, 3, 4, contrib.map, {
+  // Map must be placed directly on the grid.
+  // contrib.map's canvas width is (cellWidth*2 - 12) chars; give it 5 cols so
+  // it doesn't collapse to a squished/blank smear on narrower terminals.
+  const worldMap = grid.set(8, 3, 3, 5, contrib.map, {
     label: ' SEISMIC ACTIVITY ',
     border: { type: 'line' },
     style: {
@@ -24,8 +26,8 @@ function createSeismic(grid, screen, logBox) {
     }
   });
 
-  // Right-side panel
-  const sidePanel = grid.set(8, 7, 3, 3, blessed.box, {
+  // Right-side panel (shifted to col 8 to make room for the wider map)
+  const sidePanel = grid.set(8, 8, 3, 2, blessed.box, {
     label: ' TOP EVENTS ',
     border: { type: 'line' },
     tags: true,
@@ -189,16 +191,25 @@ function createSeismic(grid, screen, logBox) {
   }
 
   function renderMap() {
-    worldMap.clearMarkers();
+    // innerMap is only created once the widget fires its "attach" event.
+    // If the render loop fires before that, clearMarkers()/addMarker() throw,
+    // so bail until the map is ready and never let a frame escape as an error.
+    if (!worldMap.innerMap) return;
 
-    quakes.forEach((q) => {
-      worldMap.addMarker({
-        lon: q.lon,
-        lat: q.lat,
-        color: magColor(q.mag),
-        char: alertChar(q.mag)
+    try {
+      worldMap.clearMarkers();
+
+      quakes.forEach((q) => {
+        worldMap.addMarker({
+          lon: q.lon,
+          lat: q.lat,
+          color: magColor(q.mag),
+          char: alertChar(q.mag)
+        });
       });
-    });
+    } catch (err) {
+      // Map not sized/attached yet — skip this frame rather than crash the loop.
+    }
   }
 
   function renderDossier() {
@@ -272,6 +283,26 @@ function createSeismic(grid, screen, logBox) {
     renderTicker();
     screen.render();
   }
+
+  // The map's drawing canvas and its lon/lat projection are built once, in the
+  // widget's one-time "attach" handler, using the box size at that instant. On
+  // a terminal resize blessed updates the box dimensions but never rebuilds the
+  // canvas/projection, so the map ends up squished/misaligned. Re-emitting
+  // "attach" re-runs both handlers (canvas first, then innerMap) against the new
+  // size; it's a no-op for our markers since we rebuild those every frame.
+  let resizeTimer = null;
+  screen.on('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      try {
+        worldMap.emit('attach');
+      } catch (err) {
+        // Box too small to project at this size — renderMap() will skip frames
+        // until it's resized larger again.
+      }
+      renderAll();
+    }, 120);
+  });
 
   fetchQuakes();
   setInterval(fetchQuakes, REFRESH_MS);

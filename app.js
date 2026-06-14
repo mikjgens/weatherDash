@@ -56,6 +56,28 @@ const logBox = grid.set(8, 0, 3, 3, contrib.log, {
   }
 });
 
+// ---------------------------------------------------------
+// GLOBAL RESILIENCE NET
+// Every module paints on a fast timer (40-250ms). Without this,
+// a single thrown error in ANY one of those frames takes down the
+// whole dashboard and leaves the terminal in a broken state — the
+// "sometimes it just doesn't load / dies" symptom. Instead, log the
+// fault to the intel feed and keep every other panel alive.
+// ---------------------------------------------------------
+process.on('uncaughtException', (err) => {
+  try {
+    logBox.log('SYSTEM FAULT (RECOVERED): ' + ((err && err.message) || err));
+    screen.render();
+  } catch (_) { /* never let the safety net itself crash the app */ }
+});
+
+process.on('unhandledRejection', (reason) => {
+  try {
+    logBox.log('ASYNC FAULT (RECOVERED): ' + ((reason && reason.message) || reason));
+    screen.render();
+  } catch (_) {}
+});
+
 playStartupSound(logBox);
 
 const radioControls = createRadio(grid, screen, logBox);

@@ -1,0 +1,49 @@
+# CLAUDE.md — weatherDash
+
+Guidance for Claude Code working in this repo. Read this before editing.
+
+## What this is
+
+A macOS-only terminal dashboard ("WEATHER TACTICAL COMMAND") built on `blessed` + `blessed-contrib`. It's a single-screen TUI laid out on a 12×12 contrib grid: live weather, seismic, NWS alerts, crypto market, aircraft radar, world clocks, an animated avatar/voice companion, and a local-music radio. This is the owner's first vibe-coding project — favor clear explanations and fixing over just listing problems.
+
+## Run & verify
+
+```bash
+node app.js          # launch the dashboard
+node -c <file>       # syntax-check a single file (no linter/typechecker/tests exist)
+for f in app.js ui/*.js core/*.js; do node -c "$f" && echo "ok $f"; done
+```
+
+There is **no CI, no test framework, and no linter**. Verification = `node -c` on changed files, plus launching `node app.js` and watching the INTEL FEED panel for fault logs. To exit the running app: `q`, `Esc`, or `Ctrl-C`.
+
+## Architecture
+
+- **`app.js`** — entrypoint. Creates the `blessed` screen + 12×12 `contrib.grid`, then calls each module's `create*()` to place it on the grid. Also owns the global crash net, startup sound, keybindings, and clean exit.
+- **`ui/*.js`** — one self-contained panel each. A module exports a `create*(grid, screen, logBox?)` function that places its widgets on the grid and starts **its own** `setInterval` paint loop (40–250ms) and `https` data fetches. Modules are independent; there is no central render loop (despite what `IMPLEMENTATION_GUIDE.md` proposes — that's an unbuilt plan).
+- **`core/store.js`** — a singleton `EventEmitter` for cross-module state. Currently only used for map markers/target.
+- **`data/florida_geo.json`** — GeoJSON outline for the Florida braille map.
+- **`sfx/`, `music/`** — bundled audio (startup sound, radio tracks).
+
+### Live modules (wired in `app.js`) and their grid cells
+`createFloridaMap` (2,0,6,4), `createClocks` (top row), `createRadar` (5,8,3,4), `createMarket` (0,4,2,4), `createSeismic` (8,3,3,5), `createAlerts` (8,9,3,3), `createRadio` (0,0,2,4), `createWeatherVoice` (no grid cell — drives the avatar), `createAvatarTranscriptModule` + `avatarAnimationModule` (in the AUX box at 2,4,6,4), `logBox`/INTEL FEED (8,0,3,3).
+
+## Conventions
+
+- **blessed tag markup** for styling: `{red-fg}…{/}`, `{cyan-bg}…{/}`. Boxes that render tags must set `tags: true`.
+- **Theme:** dark/tactical — black bg, cyan/magenta/green accents, uppercase ALL-CAPS labels, monospace ASCII/braille art. Match this when adding UI.
+- **Network:** raw `node:https` (not `axios`, though it's a dep) with `'data'`/`'end'` accumulation and a `try/JSON.parse` in `'end'`. Always send a `User-Agent` header. Public/no-key APIs only: USGS, NWS (`api.weather.gov`), open-meteo, CoinGecko, OpenSky (anonymous).
+- **Audio is macOS-specific:** `afplay` (SFX), `say` (TTS voices), and VLC driven via `spawn(vlc, ['-I','rc',...])` over stdin. Do not assume these exist off-macOS.
+- **`.env`** is gitignored; copy `.env.example`. OpenSky creds are optional (radar uses the anonymous endpoint).
+
+## Known gotchas (verified in the 2026-06-14 sweep)
+
+- **Resize fragility (partly fixed).** `blessed-contrib` Canvas widgets (`contrib.map`, `contrib.lcd`) size their drawing canvas **once** in a one-time `on("attach")` handler and never rebuild — so after a terminal resize they stay squished/misaligned. Fix pattern: a debounced `screen.on('resize')` that re-emits `attach` then `screen.render()`. Already applied to the seismic map ([ui/seismicModule.js](ui/seismicModule.js)) and the clock LCD ([ui/clockModule.js](ui/clockModule.js) — note: also null `widget.segment16` first). `contrib.map` canvas width is `cellWidth*2 - 12` chars, so narrow grid cells collapse it; guard render loops with `if (!widget.innerMap) return;` + try/catch. `floridaMap.js` (raw drawille, redraws each frame) and `radarModule.js` (plain boxes) are already resize-safe.
+- **Global crash net.** [app.js](app.js) installs `process.on('uncaughtException'/'unhandledRejection')` that log to the INTEL FEED and keep running, so one bad render frame can't kill the whole dashboard. Keep this; don't let modules rely on it as a substitute for their own guards.
+- **Fixed-size layout assumption.** [app.js](app.js) forces the terminal to 200×56 via the `\x1b[8;56;200t` escape, and all panels are sized for that. Terminals that ignore the escape, or any manual shrink, cause cramping. A min-size guard overlay is a known TODO.
+- **Dead code:** [ui/map.js](ui/map.js) (`createMap`) is never imported. Safe to delete once confirmed with the owner.
+
+## Working norms
+
+- Confirm before deleting/overwriting files you didn't create, and before outward-facing or hard-to-reverse actions.
+- Report outcomes honestly — if something is untested or skipped, say so.
+- `IMPLEMENTATION_GUIDE.md` is a **forward plan, largely unbuilt** (central engine, `services/` layer, merged avatar). See its "Status & Reality Check" header before following any step — several of its sample snippets reference dead APIs or have bugs.
