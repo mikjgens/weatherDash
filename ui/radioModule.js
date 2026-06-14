@@ -1,7 +1,14 @@
 // =========================================================
-// RADIO MODULE (radioModule.js)
-// Stable VLC playback + safe visual improvements
-// Adds: play/resume, pause, next, random, manual auto-next
+// RADIO MODULE (radioModule.js) — the VIBE MACHINE
+// A Winamp-flavoured player for Mikel's own soundtrack: animated spectrum
+// analyzer (attack/decay bars + peak-hold caps), position bar, scrolling
+// title, live-computed bitrate, and a true-shuffle playlist that loops
+// forever. VLC (rc interface) does the actual audio.
+//
+// Playback model: one file at a time (clear + add). Order is a reshuffled
+// queue so it's truly random and cycles back to the top forever. End-of-track is
+// detected by polling VLC `is_playing` (robust — the old time-math approach
+// sometimes missed the last second and the music just stopped).
 // =========================================================
 
 const blessed = require('blessed');
@@ -10,23 +17,26 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 function createRadio(grid, screen, logBox) {
-  const radioBox = grid.set(0, 0, 1, 4, blessed.box, {
+  const radioBox = grid.set(0, 0, 2, 4, blessed.box, {
     label: ' RADIO (SECURE) ',
     border: { type: 'line' },
     tags: true,
     style: { fg: 'white', border: { fg: 'cyan' }, bg: 'black' },
-    content: '\n TRK: INITIALIZING...\n STS: BOOTING\n [P] PLAY  [N] NEXT'
+    content: '\n  BOOTING VIBE MACHINE...'
   });
 
   const musicDir = path.join(__dirname, '..', 'music');
   const vlcPath = '/Applications/VLC.app/Contents/MacOS/VLC';
 
-  // VLC rc volume scale is 0-256 (256 = 100%). Normal playback sits at 180;
-  // a broadcast ducks it down to a soft bed so the anchors are heard over it.
+  // VLC rc volume scale is 0-256 (256 = 100%). Normal playback sits at 180; a
+  // broadcast DUCKS it to a soft bed so anchors are heard over it. The duck used
+  // to be brutal (55 ≈ 30%); the music is the whole vibe, so keep it present.
   const NORMAL_VOLUME = 180;
-  const DUCK_VOLUME = 55;
+  const DUCK_VOLUME = 160;   // gentle, smooth duck — keep the music well present
 
   let playlist = [];
+  let order = [];           // shuffled indices into playlist
+  let orderPos = 0;
   let currentTrackIndex = 0;
   let isPlaying = false;
   let isPaused = false;
@@ -34,355 +44,327 @@ function createRadio(grid, screen, logBox) {
   let hasStartedPlayback = false;
 
   let marqueeOffset = 0;
-  let signalTick = 0;
+  let tick = 0;
+  let startedAt = 0;        // ms timestamp of last playCurrent (start-up grace)
 
   let currentTimeSec = 0;
   let currentLengthSec = 0;
-  let awaitingTimeReply = false;
-  let awaitingLengthReply = false;
-  let autoNextLock = false;
+  let lastIsPlaying = 1;
+  let advancing = false;
 
-  function safeBaseName(fileName) {
-    return String(fileName || '')
-      .replace(/\.(mp3|wav|mid)$/i, '')
-      .trim();
+  // VLC rc replies to get_time / get_length / is_playing are all bare integers,
+  // returned in the order asked. Track what each pending integer is for.
+  let pendingReplies = [];
+
+  // =======================================================
+  // PLAYLIST + SHUFFLE
+  // =======================================================
+  function loadPlaylist() {
+    try {
+      if (!fs.existsSync(musicDir)) fs.mkdirSync(musicDir);
+      playlist = fs.readdirSync(musicDir).filter(f =>
+        /\.(mp3|wav|mid)$/i.test(f));
+      reshuffle();
+      currentTrackIndex = order.length ? order[0] : 0;
+      if (logBox) logBox.log(`RADIO: FOUND ${playlist.length} TRACKS — SHUFFLED`);
+    } catch (err) {
+      if (logBox) logBox.log('RADIO ERROR: FAILED TO READ MUSIC FOLDER');
+    }
   }
 
+  // Fisher-Yates. Keeps the just-played track off the top of a fresh shuffle so
+  // a reshuffle never repeats the song that was playing.
+  function reshuffle() {
+    order = playlist.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    if (order.length > 1 && order[0] === currentTrackIndex) {
+      [order[0], order[order.length - 1]] = [order[order.length - 1], order[0]];
+    }
+    orderPos = 0;
+  }
+
+  // Advance the shuffle queue; reshuffle + wrap when it's exhausted → loops forever.
+  function advance() {
+    if (!playlist.length) return;
+    orderPos++;
+    if (orderPos >= order.length) reshuffle();   // cycle back to the top, re-randomised
+    currentTrackIndex = order[orderPos] || 0;
+    playCurrent();
+  }
+
+  function safeBaseName(f) {
+    return String(f || '').replace(/\.(mp3|wav|mid)$/i, '').trim();
+  }
+  function trackNameAt(offset) {
+    if (!playlist.length) return '---';
+    const pos = orderPos + offset;
+    if (pos < 0 || pos >= order.length) return '(reshuffle)';
+    return safeBaseName(playlist[order[pos]]);
+  }
   function getCurrentTrackName() {
-    if (!playlist.length) return 'NO MEDIA';
-    return safeBaseName(playlist[currentTrackIndex]);
+    return playlist.length ? safeBaseName(playlist[currentTrackIndex]) : 'NO MEDIA';
   }
 
-  function getNextTrackName() {
-    if (playlist.length < 2) return '---';
-    const nextIndex = (currentTrackIndex + 1) % playlist.length;
-    return safeBaseName(playlist[nextIndex]);
+  // =======================================================
+  // VLC PLUMBING
+  // =======================================================
+  function sendVlc(cmd) {
+    if (!vlcProcess || !vlcProcess.stdin) return;
+    try { vlcProcess.stdin.write(cmd + '\n'); } catch (_) {}
+  }
+  function query(cmd, type) { pendingReplies.push(type); sendVlc(cmd); }
+
+  function resetTrackTimers() {
+    currentTimeSec = 0;
+    currentLengthSec = 0;
+    lastIsPlaying = 1;
+    pendingReplies = [];
   }
 
-  function getLaterTrackName() {
-    if (playlist.length < 3) return '---';
-    const laterIndex = (currentTrackIndex + 2) % playlist.length;
-    return safeBaseName(playlist[laterIndex]);
+  function initPlayer() {
+    if (!fs.existsSync(vlcPath)) {
+      radioBox.setContent('\n  FATAL: VLC NOT FOUND\n  brew install --cask vlc');
+      if (logBox) logBox.log('RADIO FATAL: VLC NOT INSTALLED');
+      screen.render();
+      return;
+    }
+    vlcProcess = spawn(vlcPath, ['-I', 'rc', '--no-video', '--quiet'], {
+      stdio: ['pipe', 'pipe', 'ignore']
+    });
+    vlcProcess.on('error', () => {
+      if (logBox) logBox.log('RADIO FATAL: VLC DAEMON FAILED TO START');
+    });
+    vlcProcess.stdout.on('data', (chunk) => {
+      const lines = String(chunk).split(/\r?\n/);
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line || !pendingReplies.length || !/^\d+$/.test(line)) continue;
+        const type = pendingReplies.shift();
+        if (type === 'time') currentTimeSec = Number(line);
+        else if (type === 'length') currentLengthSec = Number(line);
+        else if (type === 'playing') lastIsPlaying = Number(line);
+      }
+    });
+    setTimeout(() => { sendVlc('volume ' + NORMAL_VOLUME); renderState(); }, 500);
   }
 
-  function fitLine(text, width) {
+  function playCurrent() {
+    if (!vlcProcess || !playlist.length) return;
+    sendVlc('clear');
+    sendVlc('add ' + path.join(musicDir, playlist[currentTrackIndex]));
+    isPlaying = true;
+    isPaused = false;
+    hasStartedPlayback = true;
+    advancing = false;
+    marqueeOffset = 0;
+    startedAt = Date.now();
+    resetTrackTimers();
+    if (logBox) logBox.log('RADIO: NOW PLAYING ' + playlist[currentTrackIndex]);
+    renderState();
+  }
+
+  function playResume() {
+    if (!vlcProcess || !playlist.length) return;
+    if (!hasStartedPlayback) { playCurrent(); return; }
+    if (isPaused) {
+      sendVlc('pause'); isPlaying = true; isPaused = false;
+      if (logBox) logBox.log('RADIO: RESUMED');
+      renderState();
+    }
+  }
+  function pauseOnly() {
+    if (!vlcProcess || !playlist.length || !isPlaying || isPaused) return;
+    sendVlc('pause'); isPaused = true; isPlaying = true;
+    if (logBox) logBox.log('RADIO: PAUSED');
+    renderState();
+  }
+  function nextTrack() {
+    if (!playlist.length) return;
+    advancing = true;
+    if (logBox) logBox.log('RADIO: NEXT TRACK');
+    advance();
+  }
+  function shuffleTrack() {
+    if (!playlist.length) return;
+    advancing = true;
+    reshuffle();
+    currentTrackIndex = order[0] || 0;
+    if (logBox) logBox.log('RADIO: RESHUFFLED');
+    playCurrent();
+  }
+
+  // poll VLC for clock + playing state (one ordered batch)
+  function pollVlc() {
+    if (!vlcProcess || !hasStartedPlayback || isPaused) return;
+    if (pendingReplies.length > 6) pendingReplies = [];   // never let it back up
+    query('get_time', 'time');
+    query('get_length', 'length');
+    query('is_playing', 'playing');
+  }
+
+  // End-of-track: VLC reports is_playing=0 once a single-item playlist finishes.
+  // Wait out a start-up grace window so we don't treat the load gap as an end.
+  function maybeAutoNext() {
+    if (!isPlaying || isPaused || advancing) return;
+    if (Date.now() - startedAt < 2500) return;
+    if (lastIsPlaying === 0) {
+      advancing = true;
+      if (logBox) logBox.log('RADIO: TRACK ENDED — AUTO NEXT');
+      advance();
+    }
+  }
+
+  // =======================================================
+  // VISUALS — Winamp-style
+  // =======================================================
+  function formatClock(s) {
+    const safe = Math.max(0, Number(s) || 0);
+    return String(Math.floor(safe / 60)).padStart(2, '0') + ':' + String(safe % 60).padStart(2, '0');
+  }
+
+  function getMarquee(text, width) {
     const clean = String(text || '');
     if (clean.length <= width) return clean.padEnd(width, ' ');
-    return clean.slice(0, width);
-  }
-
-  function getMarqueeText(text, width) {
-    const clean = String(text || '');
-    if (clean.length <= width) return clean.padEnd(width, ' ');
-
     const spacer = '   •   ';
     const loop = clean + spacer + clean + spacer;
     const start = marqueeOffset % (clean.length + spacer.length);
     return loop.slice(start, start + width).padEnd(width, ' ');
   }
 
-  function getSignalBars() {
-    if (!isPlaying || isPaused) {
-      return '{cyan-fg}▁ ▂ ▁ ▂ ▁{/}';
+  // --- spectrum analyzer state ---
+  let bars = null, nBars = 0;
+  function ensureSpectrum(n) {
+    if (nBars !== n) { nBars = n; bars = new Float32Array(n); }
+  }
+  function updateSpectrum(active) {
+    if (!bars) return;
+    for (let i = 0; i < nBars; i++) {
+      let target = 0;
+      if (active) {
+        // skew toward low values with occasional spikes; arch the spectrum so the
+        // low-mids carry more energy (reads like bass) and the highs taper.
+        target = Math.random() * Math.random();
+        target *= 0.55 + 0.45 * Math.sin((i / nBars) * Math.PI);
+        if (Math.random() < 0.06) target = Math.min(1, target + Math.random() * 0.5);
+      }
+      // fast attack, slow decay (classic analyzer feel)
+      const k = target > bars[i] ? 0.55 : 0.20;
+      bars[i] += (target - bars[i]) * k;
     }
-
-    const patterns = [
-      '▁ ▃ ▆ ▄ ▁',
-      '▂ ▅ ▇ ▅ ▂',
-      '▃ ▆ ▄ ▇ ▃',
-      '▅ ▂ ▆ ▃ ▅',
-      '▇ ▄ ▂ ▅ ▆',
-      '▄ ▇ ▅ ▂ ▄'
-    ];
-
-    return '{green-fg}' + patterns[signalTick % patterns.length] + '{/}';
+  }
+  const PART = ['▁', '▂', '▃', '▄', '▅', '▆', '▇'];
+  function renderSpectrum(rows, width) {
+    ensureSpectrum(width);
+    const out = [];
+    for (let row = 0; row < rows; row++) {
+      const rowFromBottom = rows - 1 - row;
+      const frac = rows > 1 ? rowFromBottom / (rows - 1) : 0;
+      // Purple/magenta family (matches the LOCAL TELEMETRY font). Ramps mainly by
+      // BRIGHTNESS — dark purple low, light lavender high — so bar heights read
+      // clearly regardless of hue (owner is red/green/blue/purple colour-blind).
+      const col = frac > 0.82 ? '#f3b6ff' : frac > 0.58 ? '#dd86ff'
+        : frac > 0.32 ? '#b95cf2' : '#8a3df0';
+      let s = '';
+      for (let i = 0; i < width; i++) {
+        const barH = bars[i] * rows;
+        const fill = barH - rowFromBottom;        // how much of this cell is filled
+        if (fill >= 1) {
+          s += `{${col}-fg}█{/}`;
+        } else if (fill > 0.06) {
+          s += `{${col}-fg}${PART[Math.min(6, Math.max(0, Math.round(fill * 8) - 1))]}{/}`;
+        } else {
+          s += ' ';
+        }
+      }
+      out.push(s);
+    }
+    return out;
   }
 
-  function formatClock(totalSeconds) {
-    const safe = Math.max(0, Number(totalSeconds) || 0);
-    const mins = Math.floor(safe / 60);
-    const secs = safe % 60;
-    return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  function progressBar(width) {
+    const frac = currentLengthSec > 0 ? Math.min(1, currentTimeSec / currentLengthSec) : 0;
+    const filled = Math.round(frac * width);
+    return `{#39e6ff-fg}${'█'.repeat(filled)}{/}{gray-fg}${'░'.repeat(Math.max(0, width - filled))}{/}`;
   }
 
-  function getTimeLine() {
-    if (currentLengthSec > 0) {
-      return `${formatClock(currentTimeSec)} / ${formatClock(currentLengthSec)}`;
-    }
-    return '--:-- / --:--';
+  function bitrateLabel() {
+    if (!playlist.length) return '';
+    try {
+      const f = playlist[currentTrackIndex];
+      const ext = (f.split('.').pop() || '').toUpperCase();
+      const size = fs.statSync(path.join(musicDir, f)).size;
+      if (currentLengthSec > 0) {
+        return `${ext} · ${Math.round(size * 8 / currentLengthSec / 1000)} kbps · STEREO`;
+      }
+      return `${ext} · STEREO`;
+    } catch (_) { return ''; }
   }
 
   function renderState() {
-    const innerW = Math.max(30, (radioBox.width || 60) - 4);
-    const nowW   = Math.max(20, innerW - 20); // leave room for time on same line
+    const innerW = Math.max(24, (radioBox.width || 70) - 2);
+    const innerH = Math.max(5, (radioBox.height || 12) - 2);
 
     if (!playlist.length) {
-      radioBox.setContent(
-        ` {white-fg}○{/} STANDBY  {cyan-fg}▁ ▂ ▁ ▂ ▁{/}  {gray-fg}NO MEDIA{/}\n` +
-        ` {gray-fg}NXT: ---  //  LTR: ---{/}\n` +
-        ` {white-fg}[P]{/} PLAY  {white-fg}[O]{/} PAUSE  {white-fg}[N]{/} NEXT  {white-fg}[R]{/} RANDOM`
-      );
+      radioBox.setContent('\n  {gray-fg}NO MEDIA — drop audio into the music/ folder{/}');
       screen.render();
       return;
     }
 
-    const nowLine  = getMarqueeText(getCurrentTrackName(), nowW);
-    const nextLine = fitLine(getNextTrackName(), 30);
-    const laterLine = fitLine(getLaterTrackName(), 30);
-
+    const active = isPlaying && !isPaused;
     let status = '{yellow-fg}STOPPED{/}';
-    if (isPlaying && !isPaused) status = '{green-fg}PLAYING{/}';
-    if (isPlaying && isPaused)  status = '{yellow-fg}PAUSED{/}';
+    if (isPlaying && !isPaused) status = '{#33d14a-fg}PLAYING{/}';
+    if (isPlaying && isPaused) status = '{yellow-fg}PAUSED{/}';
+    const onAir = active ? '{red-fg}●{/}' : '{white-fg}○{/}';
 
-    const onAir = (isPlaying && !isPaused) ? '{red-fg}●{/}' : '{white-fg}○{/}';
+    // line 0: status + scrolling title + clock
+    const clock = `${formatClock(currentTimeSec)} / ${currentLengthSec > 0 ? formatClock(currentLengthSec) : '--:--'}`;
+    const titleW = Math.max(10, innerW - 2 - 12 - clock.length - 6);
+    const head = ` ${onAir} ${status}  {cyan-fg}NOW:{/} ${getMarquee(getCurrentTrackName(), titleW)}  {gray-fg}${clock}{/}`;
 
-    const content =
-      ` ${onAir} ${getSignalBars()}  {cyan-fg}${status}{/}  {cyan-fg}NOW:{/} ${nowLine}  {gray-fg}${getTimeLine()}{/}\n` +
-      ` {white-fg}NXT:{/} ${nextLine}  {gray-fg}//{/}  {gray-fg}LTR:{/} ${laterLine}\n` +
-      ` {white-fg}[P]{/} PLAY  {white-fg}[O]{/} PAUSE  {white-fg}[N]{/} NEXT  {white-fg}[R]{/} RANDOM`;
+    // bottom fixed lines: progress, format, NXT (own line), controls
+    const prog = ` ${progressBar(innerW - 2)}`;
+    const info = ` {gray-fg}${bitrateLabel()}{/}`;
+    const nxtName = trackNameAt(1);
+    const nxtLine = ` {white-fg}NXT:{/} {cyan-fg}${nxtName.slice(0, Math.max(6, innerW - 7))}{/}`;
+    const controls = ` {white-fg}[P]{/}PLAY {white-fg}[O]{/}PAUSE {white-fg}[N]{/}NEXT {white-fg}[R]{/}SHUFFLE`;
 
-    radioBox.setContent(content);
+    // spectrum fills whatever rows are left above the 4 footer lines
+    const specRows = Math.max(2, innerH - 5);
+    updateSpectrum(active);
+    const spec = renderSpectrum(specRows, innerW);
+
+    const out = [head, ...spec, prog, info, nxtLine, controls].slice(0, innerH);
+    radioBox.setContent(out.join('\n'));
     screen.render();
   }
 
-  function loadPlaylist() {
-    try {
-      if (!fs.existsSync(musicDir)) fs.mkdirSync(musicDir);
+  // =======================================================
+  // KEYS + LOOPS
+  // =======================================================
+  screen.key(['p', 'P'], () => playResume());
+  screen.key(['o', 'O'], () => pauseOnly());
+  screen.key(['n', 'N'], () => nextTrack());
+  screen.key(['r', 'R'], () => shuffleTrack());
+  screen.key(['escape', 'C-c', 'q'], () => { if (vlcProcess) vlcProcess.kill(); });
 
-      const files = fs.readdirSync(musicDir);
-      playlist = files.filter(f =>
-        f.toLowerCase().endsWith('.mp3') ||
-        f.toLowerCase().endsWith('.wav') ||
-        f.toLowerCase().endsWith('.mid')
-      );
-
-      if (logBox) logBox.log(`RADIO: FOUND ${playlist.length} TRACKS IN MUSIC FOLDER`);
-    } catch (err) {
-      if (logBox) logBox.log('RADIO ERROR: FAILED TO READ MUSIC FOLDER');
-    }
-  }
-
-  function sendVlc(command) {
-    if (!vlcProcess || !vlcProcess.stdin) return;
-    vlcProcess.stdin.write(command + '\n');
-  }
-
-  function resetTrackTimers() {
-    currentTimeSec = 0;
-    currentLengthSec = 0;
-    awaitingTimeReply = false;
-    awaitingLengthReply = false;
-  }
-
-  function initPlayer() {
-    if (!fs.existsSync(vlcPath)) {
-      radioBox.setContent('\n FATAL ERROR\n VLC NOT FOUND\n brew install --cask vlc');
-      if (logBox) logBox.log('RADIO FATAL: VLC NOT INSTALLED');
-      screen.render();
-      return;
-    }
-
-    vlcProcess = spawn(vlcPath, ['-I', 'rc', '--no-video', '--quiet'], {
-      stdio: ['pipe', 'pipe', 'ignore']
-    });
-
-    vlcProcess.on('error', () => {
-      if (logBox) logBox.log('RADIO FATAL: VLC DAEMON FAILED TO START');
-    });
-
-    vlcProcess.stdout.on('data', (chunk) => {
-      const text = String(chunk);
-      const lines = text.split(/\r?\n/);
-
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line) continue;
-
-        if (awaitingTimeReply && /^\d+$/.test(line)) {
-          currentTimeSec = Number(line);
-          awaitingTimeReply = false;
-          continue;
-        }
-
-        if (awaitingLengthReply && /^\d+$/.test(line)) {
-          currentLengthSec = Number(line);
-          awaitingLengthReply = false;
-          continue;
-        }
-      }
-    });
-
-    setTimeout(() => {
-      sendVlc('volume ' + NORMAL_VOLUME);
-      renderState();
-    }, 500);
-  }
-
-  function playCurrent() {
-    if (!vlcProcess || playlist.length === 0) return;
-
-    const filePath = path.join(musicDir, playlist[currentTrackIndex]);
-
-    sendVlc('clear');
-    sendVlc('add ' + filePath);
-
-    isPlaying = true;
-    isPaused = false;
-    hasStartedPlayback = true;
-    marqueeOffset = 0;
-    autoNextLock = false;
-    resetTrackTimers();
-
-    if (logBox) logBox.log('RADIO: NOW PLAYING ' + playlist[currentTrackIndex]);
-    renderState();
-  }
-
-  function playResume() {
-    if (!vlcProcess || playlist.length === 0) return;
-
-    if (!hasStartedPlayback) {
-      playCurrent();
-      return;
-    }
-
-    if (isPaused) {
-      sendVlc('pause');
-      isPlaying = true;
-      isPaused = false;
-      if (logBox) logBox.log('RADIO: RESUMED');
-      renderState();
-    }
-  }
-
-  function pauseOnly() {
-    if (!vlcProcess || playlist.length === 0) return;
-    if (!isPlaying || isPaused) return;
-
-    sendVlc('pause');
-    isPaused = true;
-    isPlaying = true;
-
-    if (logBox) logBox.log('RADIO: PAUSED');
-    renderState();
-  }
-
-  function nextTrack() {
-    if (playlist.length === 0) return;
-
-    currentTrackIndex = (currentTrackIndex + 1) % playlist.length;
-    marqueeOffset = 0;
-    autoNextLock = true;
-
-    if (logBox) logBox.log('RADIO: SKIPPING TO NEXT TRACK');
-    playCurrent();
-
-    setTimeout(() => {
-      autoNextLock = false;
-    }, 1500);
-  }
-
-  function randomTrack() {
-    if (playlist.length === 0) return;
-
-    if (playlist.length === 1) {
-      playCurrent();
-      return;
-    }
-
-    let randomIndex = currentTrackIndex;
-    while (randomIndex === currentTrackIndex) {
-      randomIndex = Math.floor(Math.random() * playlist.length);
-    }
-
-    currentTrackIndex = randomIndex;
-    marqueeOffset = 0;
-    autoNextLock = true;
-
-    if (logBox) logBox.log('RADIO: RANDOM TRACK SELECTED');
-    playCurrent();
-
-    setTimeout(() => {
-      autoNextLock = false;
-    }, 1500);
-  }
-
-  function pollTrackProgress() {
-    if (!vlcProcess || !hasStartedPlayback || !isPlaying || isPaused) return;
-
-    awaitingTimeReply = true;
-    awaitingLengthReply = true;
-
-    sendVlc('get_time');
-    sendVlc('get_length');
-  }
-
-  function maybeAutoNext() {
-    if (!isPlaying || isPaused) return;
-    if (autoNextLock) return;
-    if (currentLengthSec <= 0) return;
-    if (currentTimeSec <= 0) return;
-
-    const remaining = currentLengthSec - currentTimeSec;
-
-    if (remaining <= 1) {
-      autoNextLock = true;
-
-      if (logBox) logBox.log('RADIO: TRACK ENDED - AUTO NEXT');
-
-      setTimeout(() => {
-        currentTrackIndex = (currentTrackIndex + 1) % playlist.length;
-        playCurrent();
-
-        setTimeout(() => {
-          autoNextLock = false;
-        }, 1500);
-      }, 300);
-    }
-  }
-
-  screen.key(['p', 'P'], () => {
-    playResume();
-  });
-
-  screen.key(['o', 'O'], () => {
-    pauseOnly();
-  });
-
-  screen.key(['n', 'N'], () => {
-    nextTrack();
-  });
-
-  screen.key(['r', 'R'], () => {
-    randomTrack();
-  });
-
-  screen.key(['escape', 'C-c', 'q'], () => {
-    if (vlcProcess) vlcProcess.kill();
-  });
-
+  // ~9fps drives the analyzer + marquee + clock paint
   setInterval(() => {
-    if (isPlaying && !isPaused) {
-      marqueeOffset += 1;
-    }
-    signalTick += 1;
-    renderState();
-  }, 250);
+    if (isPlaying && !isPaused && tick % 3 === 0) marqueeOffset += 1;
+    tick += 1;
+    try { renderState(); } catch (_) {}
+  }, 110);
 
-  setInterval(() => {
-    pollTrackProgress();
-  }, 1000);
+  setInterval(() => { try { pollVlc(); } catch (_) {} }, 1000);
+  setInterval(() => { try { maybeAutoNext(); } catch (_) {} }, 700);
 
-  setInterval(() => {
-    maybeAutoNext();
-  }, 800);
-
-loadPlaylist();
+  loadPlaylist();
   initPlayer();
 
-  // Let a spoken broadcast DUCK the music — lower its volume so the anchors talk
-  // over a soft musical bed (radio-DJ style), then bring it back up. The music
-  // keeps playing the whole time; we never pause it. Only restores if WE ducked,
-  // and not if the user has the radio paused/stopped.
+  // Let a spoken broadcast DUCK the music to a soft bed, then bring it back. The
+  // music never pauses. Only restores if WE ducked (and not while paused/stopped).
   let duckActive = false;
   function duckForBroadcast() {
     if (isPlaying && !isPaused) {
@@ -402,9 +384,9 @@ loadPlaylist();
   }
 
   return {
-    playCurrent: playCurrent, // This allows app.js to trigger playback
-    duckForBroadcast: duckForBroadcast,
-    unduckAfterBroadcast: unduckAfterBroadcast
+    playCurrent,            // app.js triggers startup playback (already shuffled)
+    duckForBroadcast,
+    unduckAfterBroadcast
   };
 }
 

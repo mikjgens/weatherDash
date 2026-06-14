@@ -132,7 +132,7 @@ function createAlerts(grid, screen, logBox) {
         tickerText = buildTickerMessages(activeAlerts).join(tickerSpacer) + tickerSpacer;
         tickerOffset = 0;
 
-        // publish to signal core so other modules (SIGNAL FEED panel) can read it
+        // publish to signal core so other modules (Lee's fourth-wall asides) can read it
         const lead = activeAlerts[0];
         store.setSignal('alerts', {
           count: activeAlerts.length,
