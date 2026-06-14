@@ -1,6 +1,61 @@
 const path = require('path');
 const https = require('https');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
+
+// macOS ships a pile of novelty voices (Bells, Zarvox…) and the genuinely good
+// ones (Enhanced/Premium) are opt-in downloads, so the voice we *want* may not
+// be installed. `say -v <missing>` silently falls back to the system default —
+// which is how the male "Alex" brief ended up sounding female. So instead of
+// hard-coding a name, we read the installed list once and pick the best
+// available voice of the right gender, preferring Enhanced/Premium quality.
+//
+// To get the much nicer voices: System Settings → Accessibility → Spoken
+// Content → System Voice → Manage Voices… → download e.g. "Tom (Enhanced)" and
+// "Ava (Premium)". They'll be picked up automatically next launch.
+const MALE_VOICE_PREFS = [
+  // Premium tier (best) — opt-in downloads
+  'Tom (Premium)', 'Evan (Premium)', 'Nathan (Premium)', 'Aaron (Premium)',
+  // Enhanced tier (very good) — opt-in downloads
+  'Tom (Enhanced)', 'Evan (Enhanced)', 'Nathan (Enhanced)', 'Aaron (Enhanced)',
+  'Eddy (Enhanced)', 'Reed (Enhanced)', 'Rocko (Enhanced)', 'Daniel (Enhanced)',
+  // Default tier — usually preinstalled
+  'Tom', 'Aaron', 'Alex', 'Daniel',
+  'Reed (English (US))', 'Rocko (English (US))', 'Eddy (English (US))', 'Albert'
+];
+
+const FEMALE_VOICE_PREFS = [
+  // Premium tier (best) — opt-in downloads
+  'Ava (Premium)', 'Zoe (Premium)', 'Joelle (Premium)', 'Nicky (Premium)',
+  // Enhanced tier (very good) — opt-in downloads
+  'Ava (Enhanced)', 'Allison (Enhanced)', 'Samantha (Enhanced)', 'Zoe (Enhanced)',
+  'Nicky (Enhanced)', 'Joelle (Enhanced)', 'Susan (Enhanced)',
+  // Default tier — usually preinstalled
+  'Ava', 'Samantha', 'Karen', 'Kathy',
+  'Flo (English (US))', 'Sandy (English (US))', 'Shelley (English (US))'
+];
+
+function listInstalledVoices() {
+  try {
+    const out = spawnSync('say', ['-v', '?'], { encoding: 'utf8' });
+    if (!out || out.status !== 0 || !out.stdout) return [];
+    return out.stdout
+      .split('\n')
+      .map((line) => {
+        const m = line.match(/^(.+?)\s+[a-z]{2}_[A-Z]{2}\b/);
+        return m ? m[1].trim() : null;
+      })
+      .filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+
+function pickVoice(installed, preferences, fallback) {
+  for (const name of preferences) {
+    if (installed.includes(name)) return name;
+  }
+  return fallback;
+}
 
 function createWeatherVoice(screen, logBox, avatarTranscript) {
   const LAND_LAT = 28.54;
@@ -14,11 +69,19 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
 
   const WEATHER_REFRESH_MS = 10 * 60 * 1000;
 
-  const MAIN_VOICE = 'Alex';
+  // Resolve real, installed voices for the two characters. Alex is the male
+  // inland anchor; Samantha is the female coastal anchor. Falls back to a
+  // best-guess if nothing matches (say then uses the system default).
+  const installedVoices = listInstalledVoices();
+  const MAIN_VOICE = pickVoice(installedVoices, MALE_VOICE_PREFS, 'Daniel');
   const MAIN_RATE = 185;
 
-  const COASTAL_VOICE = 'Samantha';
+  const COASTAL_VOICE = pickVoice(installedVoices, FEMALE_VOICE_PREFS, 'Samantha');
   const COASTAL_RATE = 175;
+
+  if (logBox) {
+    logBox.log('VOICE WX: ANCHOR VOICES - ALEX=' + MAIN_VOICE + ' / SAMANTHA=' + COASTAL_VOICE + '.');
+  }
 
   const ALERT_SOUND_FILE = path.join(__dirname, '..', 'sfx', 'alertAOL.mp3');
   const ALERT_SOUND_DELAY_MS = 2600;
