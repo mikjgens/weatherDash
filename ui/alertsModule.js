@@ -222,7 +222,8 @@ function createAlerts(grid, screen, logBox) {
 
   updateAlertData();
   setInterval(updateAlertData, ALERT_REFRESH_MS);
-  setInterval(renderAll, 120);
+  // Guard each frame so one bad paint skips instead of killing the loop.
+  setInterval(() => { try { renderAll(); } catch (_) {} }, 120);
 
   return alertBox;
 }

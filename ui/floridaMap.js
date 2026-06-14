@@ -77,6 +77,7 @@ function createFloridaMap(grid, screen, logBox) {
   let displayBuffer = [];
 
   setInterval(() => {
+   try {
     if (telemetryData.length === 0) return;
 
     let boxH = typeof telemetryBox.height === 'number' ? telemetryBox.height - 2 : 10;
@@ -112,6 +113,7 @@ function createFloridaMap(grid, screen, logBox) {
 
     telemetryBox.setContent(linesToRender.join('\n'));
     screen.render();
+   } catch (_) { /* skip a bad telemetry frame */ }
   }, 40);
 
   // =======================================================

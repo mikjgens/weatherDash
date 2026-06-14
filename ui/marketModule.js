@@ -209,7 +209,8 @@ function createMarket(grid, screen, logBox) {
 
   setInterval(fetchPrices, 5 * 60 * 1000);
   setInterval(fetchNews, 15 * 60 * 1000);
-  setInterval(renderAll, 100);
+  // Guard each frame so one bad paint skips instead of killing the loop.
+  setInterval(() => { try { renderAll(); } catch (_) {} }, 100);
 
   return marketBox;
 }

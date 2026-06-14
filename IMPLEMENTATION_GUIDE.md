@@ -35,23 +35,23 @@ Startup sound, auto-play radio, all live data feeds, the `B` weather-brief voice
 
 ---
 
-## 2. Recently completed (stabilization)
+## 2. Recently completed (stabilization & cleanup)
+
+Done 2026-06-14:
 
 - **Global crash net** — `app.js` installs `uncaughtException` / `unhandledRejection` handlers that log to the intel feed and keep running, so a single bad render frame can't take down the whole dashboard. This was the main cause of "sometimes it loads broken / not at all."
-- **Resize-safe seismic map & clock** — `blessed-contrib` canvas widgets (`contrib.map`, `contrib.lcd`) size their canvas once on `attach` and never rebuild. Both now rebuild on a debounced `screen.on('resize')`. See [CLAUDE.md](CLAUDE.md) → "Known gotchas" for the exact pattern.
-- **Seismic render guards** — `renderMap()` no-ops until the widget is attached and wraps marker calls in try/catch, and the map cell was widened so it doesn't collapse on smaller terminals.
+- **Per-panel frame guards** — every module's paint loop (seismic, alerts, market, radar, clock, Florida telemetry) is wrapped in its own try/catch, so one bad frame skips instead of dropping that panel until its next tick.
+- **Resize-safe seismic map & clock** — `blessed-contrib` canvas widgets (`contrib.map`, `contrib.lcd`) size their canvas once on `attach` and never rebuild. Both now rebuild on a debounced `screen.on('resize')`. See [CLAUDE.md](CLAUDE.md) → "Known gotchas".
+- **Minimum-size guard** — below ~180×50 the dashboard shows a full-screen "enlarge terminal" overlay instead of a cramped, broken layout (`checkTerminalSize()` in `app.js`).
+- **Clean audio shutdown** — the voice module tracks its active `say`/`afplay` child and exposes `stop()`, which `app.js` calls on exit so a brief stops talking when you quit.
+- **Dead code removed** — `ui/map.js` and `ui/auxiliaryModule.js` (never imported) deleted.
+- **Hygiene** — `.env.example` now states no env vars are required; `package.json` gained a `start` script and a description; macOS `.DS_Store` files untracked and ignored.
 
 ---
 
 ## 3. Known issues / tech debt
 
-Prioritized by impact ÷ effort.
-
-1. **Fixed-size layout assumption (highest-impact).** `app.js` forces the terminal to 200×56 via the `\x1b[8;56;200t` escape, and every panel is sized for that. Terminals that ignore the escape, or any manual shrink, cause cramping. There is no graceful "too small" state. → see Roadmap §4.1.
-2. **Dead code (quick win).** `ui/map.js` (`createMap`) and `ui/auxiliaryModule.js` (`createAuxiliaryModule`) are never imported. Delete both.
-3. **No per-module render guards.** Alerts / market / radar paint loops have no try/catch of their own — currently caught only by the global net, which means a thrown frame still skips that one panel until its next tick.
-4. **Exit doesn't stop in-flight TTS.** VLC is killed on quit, but a mid-sentence `say` child in `weatherVoiceModule.js` is not.
-5. **Stale env.** `.env.example` lists OpenSky creds the radar no longer uses (it's on the anonymous endpoint).
+**All concrete issues from the 2026-06-14 sweep have been addressed (see §2).** No known correctness or stability defects remain outstanding. What's left is **optional architectural work, not bugs** — see §4.4–4.6.
 
 ---
 
@@ -59,33 +59,14 @@ Prioritized by impact ÷ effort.
 
 Each item is independent — do them in any order, smallest first. Verify every change with `node -c <file>` and a `node app.js` launch (watch the intel feed).
 
-### 4.1 Minimum-size guard _(recommended next — biggest visible win)_
-When the terminal is smaller than the design size, show a centered "↔ enlarge to 200×56" overlay instead of a broken render; hide it once there's room. Sketch:
+### 4.1 Minimum-size guard — _✅ done 2026-06-14_
+Implemented in `app.js` as `checkTerminalSize()`: a full-screen overlay appears below ~180×50 asking the user to enlarge, and lifts once there's room. It does not reflow panels (a much larger job) — it just prevents the cramped/broken look.
 
-```js
-// in app.js, after the grid is built
-const tooSmall = blessed.box({
-  parent: screen, top: 'center', left: 'center', width: 'shrink', height: 'shrink',
-  border: { type: 'line' }, tags: true, hidden: true,
-  style: { fg: 'yellow', border: { fg: 'yellow' }, bg: 'black' },
-});
-function checkSize() {
-  const ok = screen.width >= 180 && screen.height >= 50;
-  tooSmall.setContent(`{center}↔ TERMINAL TOO SMALL\nenlarge to ~200x56\n(${screen.width}x${screen.height}){/center}`);
-  tooSmall.hidden = ok;
-  tooSmall.setFront();
-  screen.render();
-}
-screen.on('resize', checkSize);
-checkSize();
-```
-This doesn't reflow panels (a much larger job) — it just stops the dashboard from looking broken at small sizes.
+### 4.2 Delete dead code — _✅ done 2026-06-14_
+`ui/map.js` and `ui/auxiliaryModule.js` removed.
 
-### 4.2 Delete dead code _(5 min)_
-`git rm ui/map.js ui/auxiliaryModule.js`, confirm nothing imports them (it doesn't), `node -c` the tree, launch.
-
-### 4.3 Per-module render guards + clean TTS exit _(small)_
-Wrap each module's `renderAll()` body in try/catch (mirror the seismic guard) so a bad frame skips instead of relying on the global net. In `app.js`'s exit handler, also `child.kill()` any active `say` process tracked by `weatherVoiceModule`.
+### 4.3 Per-module render guards + clean TTS exit — _✅ done 2026-06-14_
+Every paint loop is wrapped in its own try/catch, and `app.js` calls `weatherVoice.stop()` on exit to kill any in-flight `say`/`afplay`.
 
 ### 4.4 Central render loop _(optional, larger — now an optimization, not a rescue)_
 The original motivation (stop the app crashing/flickering) is largely handled by the crash net + resize fixes. A single loop is still worth it **if** you want *synchronized* animation and exactly one `screen.render()` per frame (lower CPU than ~10 independent timers).

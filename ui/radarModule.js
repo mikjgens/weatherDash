@@ -169,7 +169,7 @@ function createRadar(grid, screen, logBox) {
 
   fetchAirspace();
   setInterval(fetchAirspace, 30000); // 30 seconds for public tier
-  setInterval(() => { updateAnimationState(); renderHeader(); renderRoster(); renderDetailCard(); screen.render(); }, 40);
+  setInterval(() => { try { updateAnimationState(); renderHeader(); renderRoster(); renderDetailCard(); screen.render(); } catch (_) {} }, 40);
   return airspaceBox;
 }
 

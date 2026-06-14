@@ -41,7 +41,8 @@ const screen = blessed.screen({
 });
 
 screen.on('resize', () => {
-  screen.render();
+  // checkTerminalSize() is hoisted (function declaration) and repaints itself.
+  checkTerminalSize();
 });
 
 const grid = new contrib.grid({ rows: 12, cols: 12, screen });
@@ -103,12 +104,52 @@ createFloridaMap(grid, screen, logBox);
 createRadar(grid, screen, logBox);
 createSeismic(grid, screen, logBox);
 createAlerts(grid, screen, logBox);
-createWeatherVoice(screen, logBox, avatarTranscript, radioControls);
+const weatherVoice = createWeatherVoice(screen, logBox, avatarTranscript, radioControls);
 
 grid.set(11, 0, 1, 12, blessed.box, {
   content: ' [P]: PLAY/PAUSE   [N]: NEXT TRACK   [B]: WEATHER BRIEF   [ESC]: EXIT SYSTEM ',
   style: { fg: 'black', bg: 'cyan' }
 });
+
+// ---------------------------------------------------------
+// MINIMUM-SIZE GUARD
+// The whole 12x12 layout is sized for a ~200x56 terminal (see the resize
+// escape at the top of this file). On smaller windows the panels cram into
+// an unreadable mess. Instead of showing that, drop a full-screen overlay
+// asking the user to enlarge, and lift it once there's room.
+// ---------------------------------------------------------
+const MIN_COLS = 180;
+const MIN_ROWS = 50;
+
+const tooSmallOverlay = blessed.box({
+  parent: screen,
+  top: 0,
+  left: 0,
+  width: '100%',
+  height: '100%',
+  tags: true,
+  hidden: true,
+  align: 'center',
+  valign: 'middle',
+  style: { fg: 'yellow', bg: 'black' }
+});
+
+function checkTerminalSize() {
+  const ok = screen.width >= MIN_COLS && screen.height >= MIN_ROWS;
+  if (ok) {
+    tooSmallOverlay.hide();
+  } else {
+    tooSmallOverlay.setContent(
+      '{yellow-fg}↔  TERMINAL TOO SMALL{/}\n\n' +
+      'Please enlarge this window.\n' +
+      'Best at 200 x 56  (minimum ' + MIN_COLS + ' x ' + MIN_ROWS + ')\n\n' +
+      '{cyan-fg}Current: ' + screen.width + ' x ' + screen.height + '{/}'
+    );
+    tooSmallOverlay.show();
+    tooSmallOverlay.setFront();
+  }
+  screen.render();
+}
 
 logBox.log('SYSTEM ONLINE...');
 logBox.log('GRID ALIGNMENT PERFECTED');
@@ -120,8 +161,12 @@ logBox.log('SEISMIC MODULE ARMED - USGS GLOBAL FEED ACTIVE');
 logBox.log('FL WARNING SIREN ARMED - NWS ALERT FEED ACTIVE');
 
 screen.key(['escape', 'C-c', 'q'], () => {
+  if (weatherVoice && typeof weatherVoice.stop === 'function') {
+    weatherVoice.stop();
+  }
   screen.destroy();
   process.exit(0);
 });
 
 screen.render();
+checkTerminalSize();

@@ -44,6 +44,7 @@ function createClocks(grid, screen) {
   });
 
   setInterval(() => {
+   try {
     const now = new Date();
 
     // ==========================================
@@ -113,6 +114,7 @@ function createClocks(grid, screen) {
     );
 
     screen.render();
+   } catch (_) { /* skip a bad clock frame */ }
   }, 1000);
 
   // The LCD widget sizes its drawing canvas once, when it attaches to the
