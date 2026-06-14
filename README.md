@@ -5,7 +5,7 @@ console. It runs entirely in your terminal window and shows a wall of live
 information at a glance: weather, earthquakes, weather alerts, the crypto
 market, aircraft overhead, world clocks, a cast of animated voice anchors that
 read the data out loud, a live thermal map of Florida, an always-on braille sky
-that animates the real weather, and a built-in radio playing original music.
+with a weather-reactive flamingo, and a built-in radio playing original music.
 
 Built with [`blessed`](https://github.com/chjj/blessed) and
 [`blessed-contrib`](https://github.com/yaronn/blessed-contrib) on a 12×12 grid.
@@ -52,14 +52,19 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   Press the same key again while it's playing to mute/unmute (a `[MUTED]` tag
   shows on the transcript panel). The radio automatically ducks while anyone's
   talking, then comes back when they're done.
-- **Live Sky** — an always-on braille animation of the sky over Clermont that
-  changes itself to match the real weather and the time of day: a sun with
-  turning rays by day, a crescent moon and twinkling stars by night, drifting
-  clouds when it's cloudy, falling rain (tilted by the wind) when it rains, a
-  flashing lightning bolt in a thunderstorm, drifting flakes when it snows, and
-  haze when it's foggy. A one-line caption names the condition and temperature.
-  It picks the scene from a simple logic tree on the weather code, so it's
-  lightweight and just runs on its own — no keys, no menu.
+- **Live Sky** — a tiny always-on braille scene of the Clermont lakeside, built
+  around one star: a **pink flamingo** wading in the water, always awake with his
+  head up so you can always tell it's a flamingo. He reacts to the live weather —
+  pops a little umbrella when it rains, hunkers down in a storm, leans into the
+  wind, blinks, and shifts which leg he's standing on. Around him the **sky always
+  animates** to match the real conditions and time of day: a sun with turning rays
+  by day; a glowing crescent moon, twinkling stars, and the odd shooting star by
+  night; drifting clouds, wind-blown rain, lightning flashes, and fog as the
+  weather calls for them. Below, the **lake keeps moving** (rippling, with
+  whitecaps when it's breezy). A one-line caption names the condition and
+  temperature. It picks everything from a simple logic tree on the weather code,
+  so it's lightweight and just runs on its own — no keys, no menu. (No snow — this
+  is Clermont, Florida.)
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — a Winamp-flavored player for the original soundtrack: an

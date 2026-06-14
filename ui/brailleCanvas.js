@@ -17,14 +17,29 @@ const DOT = [
 function createBrailleCanvas(pw, ph) {
   // brightness buffer, 0..1; max-blended so overlapping draws keep the brightest
   let buf = new Float32Array(pw * ph);
+  // OPTIONAL colour layer: which "object" owns each pixel (0 = default/sky).
+  // A pixel adopts the current layer whenever a brighter draw wins it, so colour
+  // tracks brightness — a solid flamingo (v≈1) keeps its pink even where dim rain
+  // (v≈0.85) crosses it. Used only by toBrailleColored(); toBraille() ignores it.
+  let lay = new Uint8Array(pw * ph);
+  let curLayer = 0;
+  function setLayer(n) { curLayer = n | 0; }
 
-  function clear() { buf.fill(0); }
+  function clear() { buf.fill(0); lay.fill(0); }
 
   function set(x, y, v) {
     x = x | 0; y = y | 0;
     if (x < 0 || y < 0 || x >= pw || y >= ph) return;
     const i = y * pw + x;
-    if (v > buf[i]) buf[i] = v;
+    if (v > buf[i]) { buf[i] = v; lay[i] = curLayer; }
+  }
+
+  // Force a pixel OFF (ignores max-blend) — used to punch negative-space details
+  // like a flamingo's eye out of a solid region.
+  function unset(x, y) {
+    x = x | 0; y = y | 0;
+    if (x < 0 || y < 0 || x >= pw || y >= ph) return;
+    buf[y * pw + x] = 0;
   }
 
   // soft round dot — sets a pixel plus a little falloff, so particles/lines
@@ -93,9 +108,45 @@ function createBrailleCanvas(pw, ph) {
     return out.join('\n');
   }
 
+  // Like toBraille(), but each cell is wrapped in a blessed colour tag chosen by
+  // the dominant (highest-id) layer among its lit pixels. `palette` maps layer id
+  // -> tag prefix (e.g. '{#ff6fb5-fg}'); palette[0] === '' means "leave the cell
+  // untagged" so the box's own fg shows through (cheap, and lets a storm flash
+  // recolour the whole sky by just changing box.style.fg). Same-colour runs are
+  // grouped so the markup stays small.
+  function toBrailleColored(threshold, palette) {
+    const th = threshold === undefined ? 0.18 : threshold;
+    const cols = pw >> 1, rows = ph >> 2;
+    const out = [];
+    for (let cy = 0; cy < rows; cy++) {
+      let lineStr = '', runTag = null, runText = '';
+      const flush = () => {
+        if (!runText) return;
+        lineStr += runTag ? runTag + runText + '{/}' : runText;
+        runText = '';
+      };
+      for (let cx = 0; cx < cols; cx++) {
+        let mask = 0, layer = 0;
+        for (let px = 0; px < 2; px++) {
+          for (let py = 0; py < 4; py++) {
+            const idx = (cy * 4 + py) * pw + (cx * 2 + px);
+            if (buf[idx] > th) { mask |= DOT[px][py]; if (lay[idx] > layer) layer = lay[idx]; }
+          }
+        }
+        const tag = (mask && palette[layer]) ? palette[layer] : (palette[0] || '');
+        if (tag !== runTag) { flush(); runTag = tag; }
+        runText += String.fromCharCode(0x2800 + mask);
+      }
+      flush();
+      out.push(lineStr);
+    }
+    return out.join('\n');
+  }
+
   return {
     pw, ph,
-    clear, set, splat, line, fillEllipse, strokeEllipse, toBraille,
+    clear, set, unset, splat, line, fillEllipse, strokeEllipse, toBraille,
+    setLayer, toBrailleColored,
     get: (x, y) => buf[y * pw + x]
   };
 }
