@@ -129,7 +129,7 @@ screen.on('keypress', (ch, key) => {
 });
 
 grid.set(11, 0, 1, 12, blessed.box, {
-  content: ' [P]: PLAY/PAUSE   [N]: NEXT TRACK   [B]: WEATHER BRIEF   [M]: MATRIX   [ESC]: EXIT SYSTEM ',
+  content: ' [P]: PLAY/PAUSE   [N]: NEXT TRACK   [B]: WEATHER BRIEF / MUTE   [M]: MATRIX   [ESC]: EXIT SYSTEM ',
   style: { fg: 'black', bg: 'cyan' }
 });
 
