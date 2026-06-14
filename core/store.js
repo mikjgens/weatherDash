@@ -37,6 +37,19 @@ class Store extends EventEmitter {
             label: 'Clermont Hub'
           }
         ]
+      },
+
+      // The "signal core": each panel publishes its latest headline here after a
+      // successful fetch, so OTHER modules can peek at the whole dashboard's
+      // pulse. Currently consumed by the Lee weather anchor, who breaks the
+      // fourth wall and references whatever the rest of the machine is seeing.
+      // All entries start null and stay null-safe — a missing signal is simply
+      // skipped, never spoken as "unknown".
+      signals: {
+        seismic: null, // { mag, place, count, tsunami }
+        market: null,  // { btc, mover, assets: [{name, price, change}] }
+        radar: null,   // { count, top: {callsign, country, altitude} }
+        news: null     // { headlines: [string], source }
       }
     };
   }
@@ -74,6 +87,16 @@ class Store extends EventEmitter {
   addMarker(marker) {
     this.state.map.markers.push(marker);
     this.emit('map:markersChanged', this.state.map.markers);
+  }
+
+  // --- signal core ---------------------------------------------------------
+  setSignal(key, value) {
+    this.state.signals[key] = value;
+    this.emit('signal:' + key, value);
+  }
+
+  getSignals() {
+    return this.state.signals;
   }
 }
 

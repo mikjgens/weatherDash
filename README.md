@@ -3,8 +3,8 @@
 A full-screen **terminal dashboard** for macOS, styled like a tactical command
 console. It runs entirely in your terminal window and shows a wall of live
 information at a glance: weather, earthquakes, weather alerts, the crypto
-market, aircraft overhead, world clocks, an animated voice companion, and a
-built-in radio playing original music.
+market, aircraft overhead, world clocks, a cast of animated voice anchors that
+read the data out loud, and a built-in radio playing original music.
 
 Built with [`blessed`](https://github.com/chjj/blessed) and
 [`blessed-contrib`](https://github.com/yaronn/blessed-contrib) on a 12×12 grid.
@@ -21,9 +21,22 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
 - **Market watch** — live crypto prices (CoinGecko)
 - **Aircraft radar** — planes overhead (OpenSky)
 - **World clocks**
-- **Voice weather brief** — press `B` for a spoken forecast; press `B` again
-  while it's playing to mute/unmute the voice (a small `[MUTED]` tag shows on
-  the transcript panel)
+- **Live broadcast network** — a little newsroom of five characters that read
+  the real data out loud. There's no AI writing this: every line is built from
+  the live numbers by a "delight engine," so it sounds like a real broadcast but
+  is fully deterministic. Press a key to put one on the air:
+  - `B` **Weather** — Alex (inland), Samantha (the Gulf coast), and **Lee** (the
+    Atlantic) — a fast-talking, fourth-wall-breaking Florida-man who riffs on
+    whatever Alex and Samantha just said *and* on the rest of the dashboard
+    (earthquakes, crypto, planes overhead). Press `B` 5–6 times in an hour and
+    he never repeats himself.
+  - `I` **Central Florida news** — Walter reads the latest Orlando/Clermont-area
+    headlines in his best anchor voice
+  - `K` **Market** — Penny calls the crypto tape with bull/bear play-by-play
+  - `T` **Total broadcast** — all of the above, back to back, with hand-offs
+  Press the same key again while it's playing to mute/unmute (a `[MUTED]` tag
+  shows on the transcript panel). The radio automatically ducks while anyone's
+  talking, then comes back when they're done.
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — plays original music from the `music/` folder
@@ -69,7 +82,10 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `O` | Pause the radio |
 | `N` | Next track |
 | `R` | Random track |
-| `B` | Speak a weather brief; press again while it plays to mute / unmute the voice |
+| `B` | **Weather** broadcast (Alex → Samantha → Lee); press again to mute / unmute |
+| `I` | **Central Florida news** broadcast (Walter) |
+| `K` | **Market** broadcast (Penny) |
+| `T` | **Total** broadcast — weather, news, and market back to back |
 | `C` | Toggle the hourly chime on / off |
 | `M` | Toggle the matrix screensaver |
 | `Esc` / `q` / `Ctrl-C` | Exit |
@@ -77,8 +93,9 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 ## Data sources
 
 All feeds are free and need no account or API key: USGS (earthquakes), National
-Weather Service (alerts), Open-Meteo (weather), CoinGecko (market), and OpenSky
-(aircraft, anonymous access).
+Weather Service (alerts), Open-Meteo (weather + marine), CoinGecko (market),
+OpenSky (aircraft, anonymous access), and Google News (Central Florida
+headlines for the news broadcast).
 
 ## License
 

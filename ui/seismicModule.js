@@ -9,6 +9,7 @@
 const blessed = require('blessed');
 const contrib = require('blessed-contrib');
 const https = require('https');
+const store = require('../core/store');
 
 function createSeismic(grid, screen, logBox) {
 
@@ -203,6 +204,17 @@ function createSeismic(grid, screen, logBox) {
 
           tickerText = buildTicker(quakes);
           tickerOffset = 0;
+
+          // publish the headline to the signal core (consumed by the Lee anchor)
+          if (quakes.length) {
+            const top = quakes[0];
+            store.setSignal('seismic', {
+              mag: top.mag,
+              place: top.place,
+              count: quakes.length,
+              tsunami: quakes.some(q => q.tsunami)
+            });
+          }
 
           if (logBox) {
             logBox.log('SEISMIC: ' + quakes.length + ' GLOBAL EVENTS INDEXED FROM USGS.');
