@@ -13,6 +13,8 @@ const { spawn, spawnSync } = require('child_process');
 // Content → System Voice → Manage Voices… → download e.g. "Tom (Enhanced)" and
 // "Ava (Premium)". They'll be picked up automatically next launch.
 const MALE_VOICE_PREFS = [
+  // Hand-picked for this dashboard (downloaded by the owner)
+  'Jamie (Enhanced)',
   // Premium tier (best) — opt-in downloads
   'Tom (Premium)', 'Evan (Premium)', 'Nathan (Premium)', 'Aaron (Premium)',
   // Enhanced tier (very good) — opt-in downloads
@@ -24,6 +26,8 @@ const MALE_VOICE_PREFS = [
 ];
 
 const FEMALE_VOICE_PREFS = [
+  // Hand-picked for this dashboard (downloaded by the owner)
+  'Matilda (Premium)',
   // Premium tier (best) — opt-in downloads
   'Ava (Premium)', 'Zoe (Premium)', 'Joelle (Premium)', 'Nicky (Premium)',
   // Enhanced tier (very good) — opt-in downloads
