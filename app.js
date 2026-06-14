@@ -18,6 +18,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const blessed = require('blessed');
 const contrib = require('blessed-contrib');
+const { createGrid } = require('./core/gridLayout');
 const { createFloridaMap } = require('./ui/floridaMap');
 const { createClocks } = require('./ui/clockModule');
 const { createRadar } = require('./ui/radarModule');
@@ -56,11 +57,20 @@ const screen = blessed.screen({
 });
 
 screen.on('resize', () => {
-  // checkTerminalSize() is hoisted (function declaration) and repaints itself.
+  // Recompute every panel's integer geometry for the new size FIRST, so the
+  // per-module contrib-canvas resize handlers (seismic map, clock LCD) re-emit
+  // "attach" against the updated panel dimensions. `grid` is a const declared
+  // just below; this closure only runs on a later resize event, by which point
+  // it's initialized. checkTerminalSize() is hoisted and repaints itself.
+  if (grid && typeof grid.relayout === 'function') grid.relayout();
   checkTerminalSize();
 });
 
-const grid = new contrib.grid({ rows: 12, cols: 12, screen });
+// Snap grid: same 12x12 layout as blessed-contrib's grid, but resolves panel
+// geometry to shared integer gridlines so adjacent borders coincide and
+// dockBorders merges them cleanly (no doubled "││" seams) at any terminal size.
+// See core/gridLayout.js and scripts/seamtest.js.
+const grid = createGrid(screen, { rows: 12, cols: 12 });
 
 // Half-width (1.5 cols) so the seismic data table can open up to the right.
 const logBox = grid.set(8, 0, 3, 1.5, contrib.log, {
