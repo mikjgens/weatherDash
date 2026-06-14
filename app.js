@@ -58,7 +58,8 @@ screen.on('resize', () => {
 
 const grid = new contrib.grid({ rows: 12, cols: 12, screen });
 
-const logBox = grid.set(8, 0, 3, 3, contrib.log, {
+// Half-width (1.5 cols) so the seismic data table can open up to the right.
+const logBox = grid.set(8, 0, 3, 1.5, contrib.log, {
   fg: 'green',
   label: ' INTEL FEED ',
   border: { type: 'line' },
