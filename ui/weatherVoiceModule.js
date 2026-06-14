@@ -507,9 +507,13 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
         activeChild._mutedKill = true;
         try { activeChild.kill(); } catch (_) {}
       }
+      // No anchor talking now — bring the music back up to full.
+      restoreRadio();
     } else if (isSpeaking) {
       // Unmuting during a brief: bring sound back right away by re-speaking the
-      // current segment instead of waiting out its remaining silent hold.
+      // current segment instead of waiting out its remaining silent hold, and
+      // re-duck the music under the returning voice.
+      duckRadio();
       resumeCurrentSegment();
     }
   }
