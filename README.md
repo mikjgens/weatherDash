@@ -40,10 +40,10 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   talking, then comes back when they're done.
 - **Signal-core avatar** — a braille animation engine. Cycle it live with keys
   **1–5**: a spinning 3D torus, an orbiting solar system, a DNA helix, a warp
-  starfield, or a living swarm. When an anchor speaks it becomes that
-  character's **talking head** — a real braille face that blinks, glances, and
-  moves its mouth to the speech (Lee even has sunglasses; Walter, a mustache).
-  Live weather subtly drives how hard the idle motion churns.
+  starfield, or a living swarm. When an anchor speaks, the whole panel becomes
+  the **AI core** — a wall of braille with a pulsing center, energy rings, and
+  rotating spokes that react to the voice, tinted to that anchor's color. Live
+  weather subtly drives how hard the idle motion churns.
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — plays original music from the `music/` folder
