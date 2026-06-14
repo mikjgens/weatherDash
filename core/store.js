@@ -49,7 +49,11 @@ class Store extends EventEmitter {
         seismic: null, // { mag, place, count, tsunami }
         market: null,  // { btc, mover, assets: [{name, price, change}] }
         radar: null,   // { count, top: {callsign, country, altitude} }
-        news: null     // { headlines: [string], source }
+        news: null,    // { headlines: [string], source }
+        // Compact live conditions for the data-driven avatar — wind drives flow
+        // velocity, temp drives color warmth, humidity/cape drive density &
+        // turbulence, pressure drives the breathing rate, etc.
+        weather: null  // { temp, feelsLike, windMph, gustMph, humidity, precip, cape, pressure, code, isDay, ts }
       }
     };
   }

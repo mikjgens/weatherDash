@@ -11,7 +11,9 @@ if (!process.stdout.isTTY) {
   process.exit(1);
 }
 
-process.stdout.write('\x1b[8;56;200t');
+// Optimized for a full-screen, set-and-forget terminal at 271x75. The 12x12
+// contrib grid is fractional, so every panel scales up to fill the real estate.
+process.stdout.write('\x1b[8;75;271t');
 const path = require('path');
 const { spawn } = require('child_process');
 const blessed = require('blessed');
@@ -141,13 +143,13 @@ grid.set(11, 0, 1, 12, blessed.box, {
 
 // ---------------------------------------------------------
 // MINIMUM-SIZE GUARD
-// The whole 12x12 layout is sized for a ~200x56 terminal (see the resize
-// escape at the top of this file). On smaller windows the panels cram into
-// an unreadable mess. Instead of showing that, drop a full-screen overlay
+// The whole 12x12 layout is tuned for a full-screen ~271x75 terminal (see the
+// resize escape at the top of this file). On smaller windows the panels cram
+// into an unreadable mess. Instead of showing that, drop a full-screen overlay
 // asking the user to enlarge, and lift it once there's room.
 // ---------------------------------------------------------
-const MIN_COLS = 180;
-const MIN_ROWS = 50;
+const MIN_COLS = 200;
+const MIN_ROWS = 54;
 
 const tooSmallOverlay = blessed.box({
   parent: screen,
@@ -170,7 +172,7 @@ function checkTerminalSize() {
     tooSmallOverlay.setContent(
       '{yellow-fg}↔  TERMINAL TOO SMALL{/}\n\n' +
       'Please enlarge this window.\n' +
-      'Best at 200 x 56  (minimum ' + MIN_COLS + ' x ' + MIN_ROWS + ')\n\n' +
+      'Best at 271 x 75 full-screen  (minimum ' + MIN_COLS + ' x ' + MIN_ROWS + ')\n\n' +
       '{cyan-fg}Current: ' + screen.width + ' x ' + screen.height + '{/}'
     );
     tooSmallOverlay.show();

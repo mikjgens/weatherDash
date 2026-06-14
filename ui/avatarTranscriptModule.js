@@ -92,8 +92,10 @@ function createAvatarTranscriptModule(parentBox, screen) {
       currentTranscript = getTimeStampLine('BROADCAST START:') + '\n\n';
     }
 
+    const speakerColors = { alex: 'cyan', samantha: 'magenta', lee: 'green', walter: 'blue', penny: 'yellow' };
+    const sColor = speakerColors[speakerName] || 'cyan';
     currentTranscript += `{bold}${title}{/bold}\n`;
-    currentTranscript += `{${speakerName === 'samantha' ? 'magenta' : 'cyan'}-fg}[${speakerName.toUpperCase()}]{/} `;
+    currentTranscript += `{${sColor}-fg}[${speakerName.toUpperCase()}]{/} `;
     renderTranscript('{gray-fg}Voice lock acquired...{/gray-fg}');
   }
 

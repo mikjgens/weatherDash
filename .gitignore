@@ -22,3 +22,7 @@ node_modules/
 
 # Local-only third-party skills (installed via skillfish, not vendored)
 .claude/skills/
+
+# Local brainstorming / scratch (never publish)
+braille-eye-candy.html
+.claude/projects/

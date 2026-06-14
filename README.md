@@ -4,7 +4,8 @@ A full-screen **terminal dashboard** for macOS, styled like a tactical command
 console. It runs entirely in your terminal window and shows a wall of live
 information at a glance: weather, earthquakes, weather alerts, the crypto
 market, aircraft overhead, world clocks, a cast of animated voice anchors that
-read the data out loud, and a built-in radio playing original music.
+read the data out loud, a living braille "signal core" avatar that *renders the
+real data*, and a built-in radio playing original music.
 
 Built with [`blessed`](https://github.com/chjj/blessed) and
 [`blessed-contrib`](https://github.com/yaronn/blessed-contrib) on a 12×12 grid.
@@ -37,6 +38,11 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   Press the same key again while it's playing to mute/unmute (a `[MUTED]` tag
   shows on the transcript panel). The radio automatically ducks while anyone's
   talking, then comes back when they're done.
+- **Signal-core avatar** — a living braille animation that *renders the real
+  data*: its color tracks the temperature, its density the humidity, its motion
+  the wind; the border flips green/red with the market, a real earthquake sends
+  a shockwave through it, and aircraft drift across it. When an anchor speaks it
+  becomes that character's reactive voice waveform.
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — plays original music from the `music/` folder
@@ -54,9 +60,10 @@ for sound and speech.
   ```bash
   brew install --cask vlc
   ```
-- A terminal window sized around **200 × 56** characters (make your terminal
-  large / full-screen). If it's too small, the dashboard shows a friendly
-  "enlarge your window" message instead of looking broken.
+- A terminal window sized around **271 × 75** characters — it's built to run
+  **full-screen and set-and-forget** on a big display. If it's too small, the
+  dashboard shows a friendly "enlarge your window" message instead of looking
+  broken.
 
 ## Running it
 

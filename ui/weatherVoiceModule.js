@@ -367,6 +367,26 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
       });
   }
 
+  // Push compact live conditions to the signal core so the avatar can render
+  // the real weather. Null-safe: only fields that exist are published.
+  function publishWeatherSignal(parsed) {
+    const c = (parsed && parsed.current) || {};
+    const num = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+    store.setSignal('weather', {
+      temp: num(c.temperature_2m),
+      feelsLike: num(c.apparent_temperature),
+      windMph: num(c.wind_speed_10m),
+      gustMph: num(c.wind_gusts_10m),
+      windDir: num(c.wind_direction_10m),
+      humidity: num(c.relative_humidity_2m),
+      precip: num(c.precipitation),
+      cape: num(c.cape),
+      pressure: num(c.pressure_msl),
+      code: num(c.weather_code),
+      isDay: c.is_day ? 1 : 0
+    });
+  }
+
   function refreshAllWeather() {
     if (logBox) logBox.log('VOICE WX: REFRESHING CACHED WEATHER AND COASTAL DATA...');
 
@@ -375,6 +395,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
       (parsed) => {
         latestWeatherData = parsed;
         lastWeatherUpdate = new Date();
+        publishWeatherSignal(parsed);
         if (logBox) logBox.log('VOICE WX: LAND WEATHER CACHE READY.');
       },
       () => {
