@@ -19,27 +19,32 @@ function createRadar(grid, screen, logBox) {
     tags: true, style: { fg: 'white', bg: 'black' }
   });
 
+  // Roster + analysis sit side-by-side ABOVE the fleet-stats strip. They are
+  // bottom-anchored to `bottom: 4` so they always stop just above the 3-row
+  // fleet box (anchored to `bottom: 0`) with a 1-row gap — no matter the panel
+  // height. (Was `height: '85%'`, which ran them UNDERNEATH the bottom strip and
+  // split the last roster/detail rows out below it.)
   const rosterBox = blessed.box({
     parent: airspaceBox,
-    top: 2, left: 1, width: '32%', height: '85%',
-    tags: true, border: { type: 'line' },
+    top: 2, left: 1, width: '32%', bottom: 4,
+    tags: true, wrap: false, border: { type: 'line' },
     style: { fg: 'white', border: { fg: 'cyan' }, bg: 'black' },
     label: ' ROSTER '
   });
 
   const detailBox = blessed.box({
     parent: airspaceBox,
-    top: 2, left: '34%', width: '64%', height: '85%',
-    tags: true, border: { type: 'line' },
+    top: 2, left: '34%', width: '64%', bottom: 4,
+    tags: true, wrap: false, border: { type: 'line' },
     style: { fg: 'white', border: { fg: 'magenta' }, bg: 'black' },
     label: ' ACTIVE ANALYSIS '
   });
 
-  // Fleet stats strip — fills the dead space below the sub-boxes
+  // Fleet stats strip — full width, anchored to the very bottom of the panel.
   const fleetStatsBox = blessed.box({
     parent: airspaceBox,
-    bottom: 1, left: 1, width: '97%', height: 3,
-    tags: true, border: { type: 'line' },
+    bottom: 0, left: 1, width: '97%', height: 3,
+    tags: true, wrap: false, border: { type: 'line' },
     style: { fg: 'white', border: { fg: 'green' }, bg: 'black' },
     label: ' FLEET STATS '
   });
@@ -214,17 +219,37 @@ function createRadar(grid, screen, logBox) {
     }).join('\n'));
   }
 
+  // Tag-aware pad to a fixed VISIBLE width (ignores {color-fg}…{/} markup).
+  function padVis(s, w) {
+    const vis = s.replace(/\{[^{}]*\}/g, '').length;
+    return s + ' '.repeat(Math.max(0, w - vis));
+  }
+  // Lay cells out two per row so all 13 fields fit the shorter box.
+  function pairUp(cells) {
+    const rows = [];
+    for (let i = 0; i < cells.length; i += 2) {
+      rows.push(padVis(cells[i], 27) + (cells[i + 1] || ''));
+    }
+    return rows.join('\n');
+  }
+
   function renderDetailCard() {
-    if (!activeFlights.length) { detailBox.setContent('{red-bg}{black-fg} ANALYZER IDLE {/}\n\n' + detailFields.map(f => `{cyan-fg}${padRight(f.label, 6)}{/}: {grey-fg}NO LOCK{/}`).join('\n')); return; }
+    if (!activeFlights.length) {
+      const cells = detailFields.map(f => `{cyan-fg}${padRight(f.label, 6)}{/}: {grey-fg}NO LOCK{/}`);
+      detailBox.setContent('{red-bg}{black-fg} ANALYZER IDLE {/}\n' + pairUp(cells));
+      return;
+    }
     const current = activeFlights[currentFlightIndex];
-    let lines = [`{red-bg}{black-fg} ${phase === 'transition' ? 'REINDEXING' : 'ACTIVE ANALYSIS'} {/}\n`];
-    detailFields.forEach((field, idx) => {
+    const cells = detailFields.map((field, idx) => {
       const val = current[field.key];
-      if (phase === 'reveal' && idx >= Math.floor(revealTick / 3)) lines.push(`{cyan-fg}${padRight(field.label, 6)}{/}: {grey-fg}${scrambleText(8)}{/}`);
-      else if (phase === 'transition' && transitionTick % 2 === 0) lines.push(`{cyan-fg}${padRight(field.label, 6)}{/}: {grey-fg}${scrambleText(8)}{/}`);
-      else lines.push(`{cyan-fg}${padRight(field.label, 6)}{/}: {${val.color}-fg}${val.text}{/}`);
+      let valStr;
+      if (phase === 'reveal' && idx >= Math.floor(revealTick / 3)) valStr = `{grey-fg}${scrambleText(6)}{/}`;
+      else if (phase === 'transition' && transitionTick % 2 === 0)  valStr = `{grey-fg}${scrambleText(6)}{/}`;
+      else valStr = `{${val.color}-fg}${val.text}{/}`;
+      return `{cyan-fg}${padRight(field.label, 6)}{/}: ${valStr}`;
     });
-    detailBox.setContent(lines.join('\n'));
+    const head = `{red-bg}{black-fg} ${phase === 'transition' ? 'REINDEXING' : 'ACTIVE ANALYSIS'} {/}`;
+    detailBox.setContent(head + '\n' + pairUp(cells));
   }
 
   function renderFleetStats() {
@@ -242,15 +267,17 @@ function createRadar(grid, screen, logBox) {
     const climbCount  = activeFlights.filter(f => f.vertical && f.vertical.text && f.vertical.text.startsWith('CLIMB')).length;
     const descCount   = activeFlights.filter(f => f.vertical && f.vertical.text && f.vertical.text.startsWith('DESC')).length;
     const countries = [...new Set(activeFlights.map(f => f.country && f.country.text).filter(Boolean))];
-    const countryStr = countries.slice(0, 4).join(' / ');
 
+    // Single-row strip (box is 1 inner row, ~85 wide). The old line appended a
+    // full ORIGIN country LIST that ran ~95 chars and overflowed/clipped — show
+    // the distinct-country COUNT instead (per-plane origin is in the card above).
     fleetStatsBox.setContent(
       `{cyan-fg}AVG ALT{/} {yellow-fg}${avgAlt.toLocaleString()}ft{/}  ` +
       `{cyan-fg}MAX{/} {yellow-fg}${maxAlt.toLocaleString()}ft{/}  ` +
       `{cyan-fg}AVG SPD{/} {yellow-fg}${avgSpd}mph{/}  ` +
       `{cyan-fg}MAX{/} {yellow-fg}${maxSpd}mph{/}  ` +
       `{green-fg}↑${climbCount}{/} {red-fg}↓${descCount}{/} {gray-fg}GND:${groundCount}{/}` +
-      `  {magenta-fg}ORIGIN: ${countryStr || 'N/A'}{/}`
+      `  {magenta-fg}ORIG:${countries.length}{/}`
     );
   }
 
