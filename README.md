@@ -38,11 +38,12 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   Press the same key again while it's playing to mute/unmute (a `[MUTED]` tag
   shows on the transcript panel). The radio automatically ducks while anyone's
   talking, then comes back when they're done.
-- **Signal-core avatar** — a living braille animation that *renders the real
-  data*: its color tracks the temperature, its density the humidity, its motion
-  the wind; the border flips green/red with the market, a real earthquake sends
-  a shockwave through it, and aircraft drift across it. When an anchor speaks it
-  becomes that character's reactive voice waveform.
+- **Signal-core avatar** — a braille animation engine. Cycle it live with keys
+  **1–5**: a spinning 3D torus, an orbiting solar system, a DNA helix, a warp
+  starfield, or a living swarm. When an anchor speaks it becomes that
+  character's **talking head** — a real braille face that blinks, glances, and
+  moves its mouth to the speech (Lee even has sunglasses; Walter, a mustache).
+  Live weather subtly drives how hard the idle motion churns.
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
 - **Secure radio** — plays original music from the `music/` folder
@@ -93,6 +94,7 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `I` | **Central Florida news** broadcast (Walter) |
 | `K` | **Market** broadcast (Penny) |
 | `T` | **Total** broadcast — weather, news, and market back to back |
+| `1`–`5` | Switch the avatar visualizer (torus / orbit / helix / warp / swarm) |
 | `C` | Toggle the hourly chime on / off |
 | `M` | Toggle the matrix screensaver |
 | `Esc` / `q` / `Ctrl-C` | Exit |

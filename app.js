@@ -137,7 +137,7 @@ screen.on('keypress', (ch, key) => {
 });
 
 grid.set(11, 0, 1, 12, blessed.box, {
-  content: ' [P] PLAY/PAUSE  [N] NEXT  [B] WEATHER  [I] NEWS  [K] MARKET  [T] TOTAL CAST  [C] CHIME  [M] MATRIX  [ESC] EXIT ',
+  content: ' [P] PLAY/PAUSE  [N] NEXT  [B] WEATHER  [I] NEWS  [K] MARKET  [T] TOTAL  [1-5] AVATAR  [C] CHIME  [M] MATRIX  [ESC] EXIT ',
   style: { fg: 'black', bg: 'cyan' }
 });
 
