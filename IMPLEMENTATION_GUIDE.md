@@ -56,7 +56,7 @@ Done 2026-06-14:
 - **Five characters, one generic runner** — `playBroadcast` + `runChain` handle the alert tone, transcript, radio-ducking and segment chain for every broadcast. `[B]` weather (Alex → Samantha → **Lee**), `[I]` Central-FL news (**Walter**), `[K]` market (**Penny**), `[T]` total. Built at speak time with a per-press seed so briefs never repeat.
 - **Lee is reactive** — `buildInlandBrief`/`buildMarineBrief` return `{text, facts}`; Lee scores reactions to what Alex and Samantha just said, leads with the spiciest, and breaks the fourth wall using the **signal core** (`core/store.js` `state.signals`, published by the seismic/market/radar/news panels). Glitchy Florida-man persona.
 - **News localized** — the market panel's news feed is now Google News scoped to Orlando/Clermont, feeding both the ticker and Walter's broadcast.
-- **Radio ducking** — [ui/radioModule.js](ui/radioModule.js) exposes `duckForBroadcast`/`unduckAfterBroadcast`; any broadcast pauses the music and resumes it only if the broadcast paused it.
+- **Radio ducking** — [ui/radioModule.js](ui/radioModule.js) exposes `duckForBroadcast`/`unduckAfterBroadcast`; any broadcast lowers the music **volume** (180 → 55 on VLC's 0-256 scale) so the anchors talk over a soft musical bed, then restores it. The music never pauses; muting an anchor mid-brief swells the music back up, unmuting re-ducks.
 
 ---
 

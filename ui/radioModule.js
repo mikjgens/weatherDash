@@ -21,6 +21,11 @@ function createRadio(grid, screen, logBox) {
   const musicDir = path.join(__dirname, '..', 'music');
   const vlcPath = '/Applications/VLC.app/Contents/MacOS/VLC';
 
+  // VLC rc volume scale is 0-256 (256 = 100%). Normal playback sits at 180;
+  // a broadcast ducks it down to a soft bed so the anchors are heard over it.
+  const NORMAL_VOLUME = 180;
+  const DUCK_VOLUME = 55;
+
   let playlist = [];
   let currentTrackIndex = 0;
   let isPlaying = false;
@@ -213,7 +218,7 @@ function createRadio(grid, screen, logBox) {
     });
 
     setTimeout(() => {
-      sendVlc('volume 180');
+      sendVlc('volume ' + NORMAL_VOLUME);
       renderState();
     }, 500);
   }
@@ -379,23 +384,25 @@ function createRadio(grid, screen, logBox) {
 loadPlaylist();
   initPlayer();
 
-  // Let a spoken broadcast duck the music: pause it while an anchor talks, then
-  // resume only if WE paused it (never override a user's manual pause/stop).
-  let duckWasPlaying = false;
+  // Let a spoken broadcast DUCK the music — lower its volume so the anchors talk
+  // over a soft musical bed (radio-DJ style), then bring it back up. The music
+  // keeps playing the whole time; we never pause it. Only restores if WE ducked,
+  // and not if the user has the radio paused/stopped.
+  let duckActive = false;
   function duckForBroadcast() {
     if (isPlaying && !isPaused) {
-      duckWasPlaying = true;
-      pauseOnly();
-      if (logBox) logBox.log('RADIO: DUCKED FOR BROADCAST');
+      duckActive = true;
+      sendVlc('volume ' + DUCK_VOLUME);
+      if (logBox) logBox.log('RADIO: DUCKED UNDER BROADCAST');
     } else {
-      duckWasPlaying = false;
+      duckActive = false;
     }
   }
   function unduckAfterBroadcast() {
-    if (duckWasPlaying) {
-      duckWasPlaying = false;
-      playResume();
-      if (logBox) logBox.log('RADIO: RESUMED AFTER BROADCAST');
+    if (duckActive) {
+      duckActive = false;
+      sendVlc('volume ' + NORMAL_VOLUME);
+      if (logBox) logBox.log('RADIO: VOLUME RESTORED');
     }
   }
 
