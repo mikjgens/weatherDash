@@ -95,6 +95,7 @@ function createRadar(grid, screen, logBox) {
     const velocityNum = Math.round((flight[9] || 0) * 2.23694);
     return {
       altitudeNum, rosterText: callsign,
+      lat: flight[6], lon: flight[5],
       callsign: { text: callsign, color: 'white' },
       country: { text: (flight[2] || 'UNKNOWN').toUpperCase(), color: 'white' },
       icao24: { text: (flight[0] || 'UNKNOWN').toUpperCase(), color: 'white' },
@@ -161,7 +162,12 @@ function createRadar(grid, screen, logBox) {
               callsign: lead.callsign && lead.callsign.text ? lead.callsign.text : 'UNKNOWN',
               country: lead.country && lead.country.text ? lead.country.text : 'UNKNOWN',
               altitude: lead.altitudeNum
-            } : null
+            } : null,
+            // live positions for the Florida map overlay (planes over the state)
+            flights: activeFlights
+              .filter(f => typeof f.lat === 'number' && typeof f.lon === 'number')
+              .slice(0, 14)
+              .map(f => ({ lat: f.lat, lon: f.lon, callsign: f.rosterText }))
           });
           finish(true);
         } catch (e) {
