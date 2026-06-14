@@ -442,6 +442,24 @@ function createFloridaMap(grid, screen, logBox) {
     return { mapLines, cityDots };
   }
 
+  // Subdivide the panel's dead centre space with a live statewide board: all
+  // FL cities sorted hottest -> coldest, color-coded by the same heat scale.
+  // Uses the temps we already fetch (no extra API cost), turning empty gap into
+  // dense, glanceable data.
+  function buildStatewideBoard(rowCount) {
+    const ranked = CITIES.map(c => ({ name: c.name, temp: c.temp }))
+      .sort((a, b) => (typeof b.temp === 'number' ? b.temp : -999) - (typeof a.temp === 'number' ? a.temp : -999));
+
+    const lines = ['{cyan-fg}STATEWIDE  °F{/}', '{cyan-fg}─────────────{/}'];
+    ranked.forEach(c => {
+      const name = c.name.toUpperCase().slice(0, 11).padEnd(11);
+      const tStr = typeof c.temp === 'number' ? String(c.temp).padStart(3) : ' --';
+      lines.push(`{green-fg}${name}{/} {${getTempHex(c.temp)}-fg}${tStr}°{/}`);
+    });
+    while (lines.length < rowCount) lines.push('');
+    return lines.slice(0, rowCount);
+  }
+
   function drawFlorida() {
     if (!baseMap || baseMap === 'NOGEO') {
       baseMap = buildBaseMap();
@@ -479,36 +497,34 @@ function createFloridaMap(grid, screen, logBox) {
     const usableRows = innerHeight - 1;
 
     const legendLines = buildLegendLines(usableRows);
+    const boardLines = buildStatewideBoard(usableRows);
     const visibleMapLines = decoratedMapLines.slice(0, usableRows);
 
     const finalLines = [];
 
-    // 1. Determine actual layout dimensions
-    const innerWidth = Math.max(10, (mapBox.width || 70) - 2); // Total inside width
-    const mapDrawWidth = 38; // Fixed width for the braille map (76 cols / 2 = 38)
-    const legendVisWidth = 15; // Visual length of "████ 100+ / 38+"
+    // 1. Layout dimensions: [ map | statewide board | legend ]
+    const innerWidth = Math.max(10, (mapBox.width || 70) - 2);
+    const mapDrawWidth = 38;   // braille map (76 cols / 2)
+    const boardVisWidth = 17;  // "CITYNAME...  88°"
+    const legendVisWidth = 15; // "████ 100+ / 38+"
 
-    // 2. Calculate dynamic centering gap
-    const availableRightSpace = innerWidth - mapDrawWidth;
-    const centerPadding = Math.max(2, Math.floor((availableRightSpace - legendVisWidth) / 2));
-    const dynamicGap = ' '.repeat(centerPadding);
+    // 2. Spread the three columns across the panel with even gaps.
+    const slack = Math.max(2, innerWidth - mapDrawWidth - boardVisWidth - legendVisWidth);
+    const gapA = ' '.repeat(Math.max(2, Math.floor(slack / 2)));
+    const gapB = ' '.repeat(Math.max(2, slack - Math.floor(slack / 2)));
+
+    const padTagAware = (s, w) => {
+      const vis = s.replace(/{[^{}]+}/g, '').length;
+      return s + ' '.repeat(Math.max(0, w - vis));
+    };
 
     // 3. Assemble rows with tag-aware padding
     for (let i = 0; i < usableRows; i++) {
-      const mapPart = visibleMapLines[i] || '';
+      const mapPart = padTagAware(visibleMapLines[i] || '', mapDrawWidth);
+      const boardPart = padTagAware(boardLines[i] || '', boardVisWidth);
       const legendPart = legendLines[i] || '';
 
-      // Strip blessed tags to get the true visual length of the map row
-      // This prevents the legend from shifting on rows that contain colored city dots
-      const visualLength = mapPart.replace(/{[^{}]+}/g, '').length;
-      const neededSpaces = Math.max(0, mapDrawWidth - visualLength);
-      const alignedMapPart = mapPart + ' '.repeat(neededSpaces);
-
-      finalLines.push(
-        alignedMapPart + 
-        dynamicGap + 
-        legendPart
-      );
+      finalLines.push(mapPart + gapA + boardPart + gapB + legendPart);
     }
 
     finalLines.push('{white-fg}' + buildMarquee(innerWidth) + '{/}');
