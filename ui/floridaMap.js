@@ -9,13 +9,11 @@
 // =========================================================
 
 const blessed = require('blessed');
-const Canvas  = require('drawille');
 const fs      = require('fs');
 const path    = require('path');
 const https   = require('https');
 
 const { sharedState } = require('./clockModule');
-const store = require('../core/store');
 
 // =========================================================
 // CITY PROBES — alphabetical; index 0 = Clermont home base
@@ -90,6 +88,39 @@ function getTempHex(temp) {
   return '#6d6d6d';
 }
 
+// ---- Smooth (interpolated) version of the ramp, for the thermal heat field ----
+// The stepwise getTempHex is fine for text, but the filled map wants a continuous
+// gradient so the state glows smoothly instead of banding. Parse the hex stops to
+// RGB once, then lerp between the two bracketing stops.
+function hexToRgb(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const TEMP_RGB = TEMP_STOPS.map(s => ({ min: s.min, rgb: hexToRgb(s.color) }));
+
+function smoothRgb(t) {
+  if (typeof t !== 'number' || Number.isNaN(t)) return [70, 70, 70];
+  if (t >= TEMP_RGB[0].min) return TEMP_RGB[0].rgb;
+  const last = TEMP_RGB[TEMP_RGB.length - 1];
+  if (t <= last.min) return last.rgb;
+  for (let i = 0; i < TEMP_RGB.length - 1; i++) {
+    const hi = TEMP_RGB[i], lo = TEMP_RGB[i + 1];
+    if (t <= hi.min && t >= lo.min) {
+      const f = (t - lo.min) / (hi.min - lo.min);
+      return [
+        Math.round(lo.rgb[0] + (hi.rgb[0] - lo.rgb[0]) * f),
+        Math.round(lo.rgb[1] + (hi.rgb[1] - lo.rgb[1]) * f),
+        Math.round(lo.rgb[2] + (hi.rgb[2] - lo.rgb[2]) * f)
+      ];
+    }
+  }
+  return [128, 128, 128];
+}
+
+function hx(rgb) {
+  return '#' + rgb.map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join('');
+}
+
 function compass(deg) {
   if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return '--';
   return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(Number(deg) / 22.5) % 16];
@@ -123,11 +154,22 @@ function uvColor(uv) {
 // lines on a wide panel to 3 on a narrow one instead of clipping. (The map below
 // fills whatever rows are left, so an extra header line just shortens the map.)
 function packHeader(tokens, innerWidth) {
+  // BALANCED packing: figure out how many lines the fields actually need at this
+  // width, then aim for an even width per line. A plain greedy fill crammed lines
+  // 1-2 full and left the last token (e.g. BARO) stranded alone on line 3, which
+  // read as unfinished. Balancing makes every line look intentional.
+  const total = tokens.reduce((a, t) => a + t.w, 0) + 2 * Math.max(0, tokens.length - 1);
+  const lineCount = Math.max(1, Math.ceil(total / Math.max(1, innerWidth)));
+  const target = total / lineCount;   // even share per line
+
   const lines = [];
   let cur = '', curW = 0;
   for (const t of tokens) {
-    const add = (curW ? 2 : 1) + t.w;        // 2-space gap, or 1-space lead-in
-    if (curW && curW + add > innerWidth) { lines.push(cur); cur = ''; curW = 0; }
+    const add = (curW ? 2 : 1) + t.w;
+    // wrap when we'd overflow the width, OR once this line has reached its even
+    // share and there are still lines left to fill (don't force-wrap the last one)
+    const reachedShare = curW >= target && lines.length < lineCount - 1;
+    if (curW && (curW + add > innerWidth || reachedShare)) { lines.push(cur); cur = ''; curW = 0; }
     const gap = curW ? '  ' : ' ';
     cur += gap + t.s; curW += (curW ? 2 : 1) + t.w;
   }
@@ -150,8 +192,8 @@ function buildForecastHeader(innerWidth) {
     tok(`{gray-fg}WND{/} {cyan-fg}${c.wind}mph ${c.windDir}{/}`, ('WND ' + c.wind + 'mph ' + c.windDir).length),
     tok(`{gray-fg}GST{/} {cyan-fg}${c.gust}mph{/}`, ('GST ' + c.gust + 'mph').length),
     tok(`{gray-fg}UV{/} {${uvColor(c.uv)}-fg}${c.uv}{/}`, ('UV ' + c.uv).length),
-    tok(`{gray-fg}RAIN{/} {blue-fg}${c.rain}%{/}`, ('RAIN ' + c.rain + '%').length),
-    tok(`{green-fg}HIGH{/} {white-fg}${c.high}°F{/} {gray-fg}/{/} {blue-fg}LOW ${c.low}°F{/}`, ('HIGH ' + c.high + '°F / LOW ' + c.low + '°F').length),
+    tok(`{gray-fg}RAIN{/} {#4aa3ff-fg}${c.rain}%{/}`, ('RAIN ' + c.rain + '%').length),
+    tok(`{green-fg}HIGH{/} {white-fg}${c.high}°F{/} {gray-fg}/{/} {#4aa3ff-fg}LOW ${c.low}°F{/}`, ('HIGH ' + c.high + '°F / LOW ' + c.low + '°F').length),
     tok(`{gray-fg}HUM{/} {white-fg}${c.humidity}%{/}`, ('HUM ' + c.humidity + '%').length),
     tok(`{gray-fg}DEW{/} {white-fg}${c.dew}°F ${dewShort}{/}`, ('DEW ' + c.dew + '°F ' + dewShort).length),
     tok(`{gray-fg}CLD{/} {white-fg}${c.cloud}%{/}`, ('CLD ' + c.cloud + '%').length),
@@ -228,16 +270,6 @@ function buildHourlyStrip(innerWidth) {
   }).join('');
 
   return [hrLine, tmpLine, rnLine, cldLine];
-}
-
-// =========================================================
-// SECTION D — COLOUR SCALE (single row)
-// =========================================================
-function buildColorScale(innerWidth) {
-  // Every-other stop so it fits on one line
-  const stops = TEMP_STOPS.filter((_, i) => i % 2 === 0);
-  const parts = stops.map(s => `{${s.color}-fg}●{/}{gray-fg}${s.label}{/}`);
-  return ' ' + parts.join(' ');
 }
 
 // =========================================================
@@ -372,7 +404,12 @@ function createFloridaMap(grid, screen, logBox) {
 
   function fetchClermontTelemetry() {
     const c = CITIES[0];
-    // temperature_2m added to hourly so we have per-hour temp for the strip
+    // forecast_days=2 (not 1): the hourly strip starts at the CURRENT hour and
+    // walks forward ~14 hours, so in the afternoon/evening it runs past tonight's
+    // midnight. With only 1 day of hourly data those columns (12A, 1A, 2A...) came
+    // back empty ("--"). Two days = 48 hourly samples, so the strip is always full.
+    // hourly index 0 is still today 00:00 ET, so the getHours() indexing is unchanged;
+    // daily[0] is still today (high/low/sunrise/sunset).
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}` +
       `&current_weather=true` +
@@ -380,7 +417,7 @@ function createFloridaMap(grid, screen, logBox) {
       `precipitation_probability,pressure_msl,surface_pressure,cloud_cover,visibility,` +
       `wind_gusts_10m,soil_temperature_0cm,uv_index,direct_radiation` +
       `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min` +
-      `&forecast_days=1` +
+      `&forecast_days=2` +
       `&timezone=America%2FNew_York&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`;
 
     const req = https.get(url, (res) => {
@@ -472,165 +509,217 @@ function createFloridaMap(grid, screen, logBox) {
     return cachedGeo;
   }
 
-  let baseMap = null;
+  // =======================================================
+  // THERMAL HEAT FIELD (filled Florida)
+  // Replaces the old braille outline + chunky city dots. Florida is rendered as
+  // a SOLID temperature field: each city probe seeds an inverse-distance-weighted
+  // interpolation across the state, drawn with half-block chars (▀/▄) so every
+  // terminal cell carries TWO independently-coloured pixels (fg = top pixel,
+  // bg = bottom pixel) — double the vertical resolution of normal text. Reads as
+  // a glowing thermal map instead of sparse dots, and it's lighter (no braille
+  // outline + per-dot overlay; the field is cached and only the sweep animates).
+  //
+  // The inside-mask + projection depend only on the pixel size, so they're cached
+  // per size (thermalBase). The temperature field is recomputed only when a probe
+  // temp actually changes (fieldSig check), not every frame.
+  // =======================================================
+  let thermalBase = null;   // { PW, PH, inside, cityPx, clermont, projectToChar }
+  let thermalKey  = '';     // size signature of the cached base
+  let fieldCache  = null;   // { temps, rgb, hex } for the current probe temps
+  let fieldSig    = '';     // probe-temps signature the cache was built for
 
-  function buildBaseMap() {
+  function getRings() {
     const parsed = loadGeo();
     if (!parsed) return null;
-
-    function getGeometry(node) {
-      if (!node) return null;
-      if (node.type === 'FeatureCollection') return getGeometry(node.features[0]);
-      if (node.type === 'Feature')            return getGeometry(node.geometry);
-      if (node.type === 'Polygon' || node.type === 'MultiPolygon') return node;
-      return null;
-    }
-
-    const geometry = getGeometry(parsed);
-    if (!geometry) return 'NOGEO';
-
+    const geom = parsed.type === 'FeatureCollection' ? parsed.features[0].geometry
+               : parsed.type === 'Feature' ? parsed.geometry : parsed;
+    if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon')) return 'NOGEO';
     const rings = [];
-    if (geometry.type === 'Polygon') {
-      geometry.coordinates.forEach(r => rings.push(r));
-    } else {
-      geometry.coordinates.forEach(poly => poly.forEach(r => rings.push(r)));
-    }
+    if (geom.type === 'Polygon') geom.coordinates.forEach(r => rings.push(r));
+    else geom.coordinates.forEach(poly => poly.forEach(r => rings.push(r)));
+    return rings;
+  }
 
-    const allPoints = [];
-    rings.forEach(r => r.forEach(pt => allPoints.push(pt)));
+  // Half-blocks give only 1 pixel per column, so an aspect-true fit leaves Florida
+  // floating in big side margins. A gentle horizontal stretch fills the wide panel
+  // and still reads unmistakably as Florida (same spirit as the old stretched map).
+  const HSTRETCH = 1.35;
 
-    let minLon = Infinity, maxLon = -Infinity;
-    let minLat = Infinity, maxLat = -Infinity;
-    allPoints.forEach(([lon, lat]) => {
-      if (lon < minLon) minLon = lon;
-      if (lon > maxLon) maxLon = lon;
-      if (lat < minLat) minLat = lat;
-      if (lat > maxLat) maxLat = lat;
+  function buildThermalBase(PW, PH) {
+    const rings = getRings();
+    if (!rings) return null;
+    if (rings === 'NOGEO') return 'NOGEO';
+
+    let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    rings.forEach(r => r.forEach(([lo, la]) => {
+      if (lo < minLon) minLon = lo; if (lo > maxLon) maxLon = lo;
+      if (la < minLat) minLat = la; if (la > maxLat) maxLat = la;
+    }));
+
+    const midLat = (minLat + maxLat) / 2;
+    const kx = Math.cos(midLat * Math.PI / 180);   // lon degrees are shorter than lat
+    const lonSpan = (maxLon - minLon) * kx;
+    const latSpan = (maxLat - minLat);
+
+    const sy = (PH - 2) / latSpan;
+    let sx = sy * HSTRETCH;
+    if (lonSpan * sx > PW - 2) sx = (PW - 2) / lonSpan;   // never overflow the width
+    const offx = (PW - lonSpan * sx) / 2;
+    const offy = (PH - latSpan * sy) / 2;
+
+    const project = (lo, la) => [offx + (lo - minLon) * kx * sx, offy + (maxLat - la) * sy];
+
+    // scanline polygon fill (even-odd rule) -> inside mask
+    const edges = [];
+    rings.forEach(r => {
+      for (let i = 0; i < r.length - 1; i++) {
+        const a = project(r[i][0], r[i][1]);
+        const b = project(r[i + 1][0], r[i + 1][1]);
+        edges.push([a[0], a[1], b[0], b[1]]);
+      }
     });
-
-    // Compact canvas: 130 braille px = 65 char cols; 68 px = 17 char rows. Scaled
-    // ~0.75 from the old 172×88 (same ~1.9 aspect, so Florida keeps its shape) —
-    // the full-width map read as oversized/chunky and dominated the panel. The
-    // narrower map is centred in drawFlorida(), leaving tidy margins either side.
-    const CW = 130, CH = 68;
-    const PX = 2, PY = 2;
-    const DW = CW - PX * 2;
-    const DH = CH - PY * 2;
-
-    const canvas = new Canvas(CW, CH);
-
-    function project(lon, lat) {
-      const px = Math.round(PX + ((lon - minLon) / (maxLon - minLon)) * DW);
-      const py = Math.round(PY + (1 - (lat - minLat) / (maxLat - minLat)) * DH);
-      return [px, py];
-    }
-
-    function drawLine(x1, y1, x2, y2) {
-      let dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
-      const sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1;
-      let err = dx - dy;
-      while (true) {
-        canvas.set(x1, y1);
-        if (x1 === x2 && y1 === y2) break;
-        const e2 = err * 2;
-        if (e2 > -dy) { err -= dy; x1 += sx; }
-        if (e2 <  dx) { err += dx; y1 += sy; }
+    const inside = new Uint8Array(PW * PH);
+    for (let y = 0; y < PH; y++) {
+      const yc = y + 0.5;
+      const xs = [];
+      for (const [x1, y1, x2, y2] of edges) {
+        if ((y1 <= yc && y2 > yc) || (y2 <= yc && y1 > yc)) {
+          xs.push(x1 + ((yc - y1) / (y2 - y1)) * (x2 - x1));
+        }
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const xa = Math.ceil(xs[k] - 0.5), xb = Math.floor(xs[k + 1] - 0.5);
+        for (let x = xa; x <= xb; x++) if (x >= 0 && x < PW) inside[y * PW + x] = 1;
       }
     }
 
-    rings.forEach(ring => {
-      if (!ring || ring.length < 2) return;
-      for (let i = 0; i < ring.length - 1; i++) {
-        const [lo1, la1] = ring[i];
-        const [lo2, la2] = ring[i + 1];
-        const [x1, y1] = project(lo1, la1);
-        const [x2, y2] = project(lo2, la2);
-        drawLine(x1, y1, x2, y2);
+    const cityPx = CITIES.map((c, index) => {
+      const [x, y] = project(c.lon, c.lat);
+      return { x, y, index };
+    });
+    const cl = project(CITIES[0].lon, CITIES[0].lat);
+    const clermont = { px: cl[0], py: cl[1] };
+
+    // lon/lat -> CHAR cell (col, row); row = pixel y / 2 (half-block stacks 2 rows)
+    const projectToChar = (lon, lat) => {
+      const [x, y] = project(lon, lat);
+      return { x: Math.round(x), y: Math.floor(y / 2) };
+    };
+
+    return { PW, PH, inside, cityPx, clermont, projectToChar };
+  }
+
+  // Inverse-distance-weighted temperature for every inside pixel, pre-converted to
+  // a hex colour so the compose is just string assembly (no math). Built only when
+  // the probe temps change (see fieldSig), not per frame.
+  function computeField(base) {
+    const { PW, PH, inside, cityPx } = base;
+    const pts = cityPx.filter(c => typeof CITIES[c.index].temp === 'number');
+    const hex = new Array(PW * PH);
+    if (!pts.length) return { hex };
+    for (let y = 0; y < PH; y++) {
+      for (let x = 0; x < PW; x++) {
+        const i = y * PW + x;
+        if (!inside[i]) continue;
+        let num = 0, den = 0;
+        for (const c of pts) {
+          const dx = x - c.x, dy = y - c.y;
+          const d2 = dx * dx + dy * dy + 0.6;
+          const w = 1 / (d2 * d2);              // p≈2
+          num += w * CITIES[c.index].temp; den += w;
+        }
+        hex[i] = hx(smoothRgb(num / den));
       }
-    });
-
-    const mapLines = canvas.frame().split('\n');
-
-    const cityDots = CITIES.map((city, cityIndex) => {
-      const [cx, cy] = project(city.lon, city.lat);
-      return { x: Math.floor(cx / 2), y: Math.floor(cy / 4), cityIndex };
-    });
-
-    function projectToChar(lon, lat) {
-      const [cx, cy] = project(lon, lat);
-      return { x: Math.floor(cx / 2), y: Math.floor(cy / 4) };
     }
+    return { hex };
+  }
 
-    return { mapLines, cityDots, projectToChar };
+  function tempsSignature() {
+    return CITIES.map(c => (typeof c.temp === 'number' ? c.temp : '-')).join(',');
+  }
+
+  // Vertical temperature legend (one token per map char-row) for the right margin —
+  // replaces the old single horizontal scale line, freeing the map to keep its
+  // full height. The bar spans a fixed 100..55°F so the colours are stable.
+  function buildVerticalLegend(rows) {
+    const TOP = 100, BOT = 55;
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+      const t = TOP - (r / Math.max(1, rows - 1)) * (TOP - BOT);
+      const bar = `{${hx(smoothRgb(t))}-fg}██{/}`;
+      const show = r === 0 || r === rows - 1 || r === (rows >> 1)
+        || r === (rows >> 2) || r === rows - 1 - (rows >> 2);
+      const lab = show ? `{gray-fg}${String(Math.round(t)).padStart(3)}{/}` : '   ';
+      out.push(bar + lab);   // visible width 5: "██" + 3-char label
+    }
+    return out;
   }
 
   // =======================================================
-  // MAIN DRAW — three vertical sections, no side columns
+  // MAIN DRAW — forecast header + hourly strip, then the thermal map with a
+  // vertical legend on the right, then statewide rankings. The map fills exactly
+  // the rows left over, so the panel always fits its box at any size.
   // =======================================================
   function drawFlorida() {
-    if (!baseMap || baseMap === 'NOGEO') baseMap = buildBaseMap();
-    if (!baseMap) return;
-    if (baseMap === 'NOGEO') {
-      mapBox.setContent('\n MAP ERROR: FLORIDA GEOMETRY NOT FOUND');
-      screen.render();
-      return;
-    }
-
-    const { mapLines, cityDots, projectToChar } = baseMap;
     const innerWidth = Math.max(40, (mapBox.width || 90) - 2);
-    const mapCols = mapLines.reduce((m, l) => Math.max(m, l.length), 0); // widest row = canvas char width
-    const mapPad = Math.max(0, Math.floor((innerWidth - mapCols) / 2)); // centre it
 
-    const sig = store.getSignals() || {};
-    const flightDots = (sig.radar && Array.isArray(sig.radar.flights)
-      ? sig.radar.flights : [])
-      .map(f => projectToChar(f.lon, f.lat))
-      .filter(d => d.x >= 0 && d.x < mapCols && d.y >= 0);
-
-    // Overlay city dots + aircraft onto map lines
-    const decoratedMap = mapLines.map((line, row) => {
-      const chars = line.split('');
-
-      cityDots.forEach(dot => {
-        if (dot.y === row && dot.x >= 0 && dot.x < chars.length) {
-          chars[dot.x] = `{${getTempHex(CITIES[dot.cityIndex].temp)}-fg}●{/}`;
-        }
-      });
-
-      flightDots.forEach(dot => {
-        if (dot.y === row && dot.x >= 0 && dot.x < chars.length) {
-          chars[dot.x] = '{yellow-fg}▲{/}';
-        }
-      });
-
-      return ' '.repeat(mapPad) + `{green-fg}${chars.join('')}{/}`;
-    });
-
-    const sepWidth = Math.min(innerWidth, 88);
-    const sep = '{gray-fg}' + '─'.repeat(sepWidth) + '{/}';
-
-    // Build the fixed (non-map) sections first so we know how many rows are
-    // left for the map. The map then fills exactly the remaining space — so the
-    // whole panel always fits its box, at any size, with nothing clipped.
     const header   = buildForecastHeader(innerWidth);   // 2-3 rows (responsive)
-    const hourly   = buildHourlyStrip(innerWidth);       // 4 rows (cols fit width)
-    const scale    = buildColorScale(innerWidth); // 1 row
-    const rankings = buildRankings(innerWidth);    // 2 rows
+    const hourly   = buildHourlyStrip(innerWidth);      // 4 rows
+    const rankings = buildRankings(innerWidth);         // 2 rows
+    const sep = '{gray-fg}' + '─'.repeat(Math.min(innerWidth, 100)) + '{/}';
 
-    const top = [...header, sep, ...hourly, sep];
-    const bottom = [scale, sep, ...rankings];
+    const top    = [...header, sep, ...hourly, sep];
+    const bottom = [sep, ...rankings];
 
     const usableRows = Math.max(8, (mapBox.height || 37) - 2);
-    const mapRows = Math.max(4, usableRows - top.length - bottom.length);
-    const mapSlice = decoratedMap.slice(0, mapRows);
+    const mapRows = Math.max(5, usableRows - top.length - bottom.length);
 
-    const out = [...top, ...mapSlice, ...bottom];
+    // Reserve the right margin for the vertical legend (" " + "██" + 3-char label).
+    const LEGW = 6;
+    const PW = Math.max(20, innerWidth - LEGW);
+    const PH = mapRows * 2;
 
+    const key = PW + 'x' + PH;
+    if (thermalKey !== key) { thermalBase = buildThermalBase(PW, PH); thermalKey = key; fieldSig = ''; }
+
+    if (!thermalBase) { mapBox.setContent('\n FL THEATER — AWAITING GEOMETRY...'); screen.render(); return; }
+    if (thermalBase === 'NOGEO') {
+      mapBox.setContent('\n MAP ERROR: FLORIDA GEOMETRY NOT FOUND'); screen.render(); return;
+    }
+
+    const sig = tempsSignature();
+    if (fieldSig !== sig || !fieldCache) { fieldCache = computeField(thermalBase); fieldSig = sig; }
+
+    const { inside } = thermalBase;
+    const hex = fieldCache.hex;
+
+    const legend = buildVerticalLegend(mapRows);
+
+    // Plain thermal field — no glyphs, no sweep. A cell is "lit" only if it's
+    // inside Florida AND has a colour yet (hex is undefined until the first temps
+    // arrive, so the map stays cleanly blank rather than rendering garbage).
+    const mapLines = [];
+    for (let cy = 0; cy < mapRows; cy++) {
+      let s = '';
+      for (let x = 0; x < PW; x++) {
+        const iT = (cy * 2) * PW + x, iB = (cy * 2 + 1) * PW + x;
+        const tc = inside[iT] && hex[iT];
+        const bc = inside[iB] && hex[iB];
+        if (!tc && !bc)      s += ' ';
+        else if (tc && bc)   s += `{${tc}-fg}{${bc}-bg}▀{/}`;
+        else if (tc)         s += `{${tc}-fg}▀{/}`;
+        else                 s += `{${bc}-fg}▄{/}`;
+      }
+      s += ' ' + (legend[cy] || '');
+      mapLines.push(s);
+    }
+
+    const out = [...top, ...mapLines, ...bottom];
     mapBox.setContent(out.join('\n'));
     screen.render();
   }
 
-  // Resize safety (canvas is fixed-size, map is redrawn each frame — resize-safe)
   try { drawFlorida(); } catch (_) {
     mapBox.setContent('\n MAP BOOT ERROR');
     screen.render();
@@ -638,7 +727,16 @@ function createFloridaMap(grid, screen, logBox) {
 
   fetchWeather();
   setInterval(fetchWeather, 600000);
-  setInterval(() => { try { drawFlorida(); } catch (_) {} }, 220);
+
+  // The thermal map is static between data updates (the animated sweep/markers
+  // that needed a paint loop are gone), so we no longer redraw every 220ms.
+  // drawFlorida runs on boot, when fresh temps arrive (the fetch callbacks call
+  // it), and on resize — saving ~4-5 needless full-screen renders/sec.
+  let flResizeTimer = null;
+  screen.on('resize', () => {
+    clearTimeout(flResizeTimer);
+    flResizeTimer = setTimeout(() => { try { drawFlorida(); } catch (_) {} }, 140);
+  });
 
   return mapBox;
 }
