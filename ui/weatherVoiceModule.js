@@ -35,6 +35,10 @@ function createWeatherVoice(screen, logBox, avatarTranscript) {
   let isSpeaking = false;
   let isAlertSoundPlaying = false;
 
+  // Track the currently-running `say`/`afplay` child so it can be killed on
+  // exit — otherwise a mid-sentence brief keeps talking after the app quits.
+  let activeChild = null;
+
   function cleanForSpeech(text) {
     return String(text)
       .replace(/%/g, ' percent')
@@ -329,12 +333,15 @@ This concludes the coastal forecast for ${areaName}.
     const child = spawn('say', ['-v', voice, '-r', String(rate), text], {
       stdio: 'ignore'
     });
+    activeChild = child;
 
     child.on('error', (error) => {
+      if (activeChild === child) activeChild = null;
       done(error);
     });
 
     child.on('close', (code) => {
+      if (activeChild === child) activeChild = null;
       if (code !== 0) {
         done(new Error('say exited with code ' + code));
         return;
@@ -347,14 +354,26 @@ This concludes the coastal forecast for ${areaName}.
     const child = spawn('afplay', [ALERT_SOUND_FILE], {
       stdio: 'ignore'
     });
+    activeChild = child;
 
     child.on('error', (error) => {
+      if (activeChild === child) activeChild = null;
       done(error);
     });
 
     child.on('close', () => {
+      if (activeChild === child) activeChild = null;
       done(null);
     });
+  }
+
+  // Kill any in-flight speech/alert audio. Called by app.js on exit so the
+  // dashboard doesn't keep talking after the terminal closes.
+  function stop() {
+    if (activeChild) {
+      try { activeChild.kill(); } catch (_) {}
+      activeChild = null;
+    }
   }
 
   function runSegment(speakerName, title, voice, rate, spokenText, done) {
@@ -488,7 +507,8 @@ This concludes the coastal forecast for ${areaName}.
 
   return {
     speakLatestBrief,
-    refreshAllWeather
+    refreshAllWeather,
+    stop
   };
 }
 
