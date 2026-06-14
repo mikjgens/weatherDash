@@ -25,9 +25,6 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
     temperature field interpolated from ~23 city sensors, with a temperature
     legend down the side (home-base **Clermont** is named in the header above)
   - a **statewide hot/cool ranking** of cities
-- **Signal feed** — a one-glance summary line for every live system: the
-  strongest earthquake, active FL alerts, Bitcoin + the day's biggest market
-  mover, and the aircraft count overhead
 - **Seismic activity** — global earthquakes from USGS, with a data table
   showing magnitude, depth, region, age, and tsunami flags
 - **FL warning siren** — live National Weather Service alerts; when all-clear it
@@ -65,7 +62,10 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   lightweight and just runs on its own — no keys, no menu.
 - **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
   voice at the top of every hour (press `C` to toggle off)
-- **Secure radio** — plays original music from the `music/` folder
+- **Secure radio** — a Winamp-flavored player for the original soundtrack: an
+  animated purple spectrum analyzer, a scrolling title, a position bar, and live
+  bitrate. Shuffles on launch and loops forever. Drop any audio
+  into the `music/` folder and it's picked up automatically
 - **Intel feed** — a live log of what the system is doing
 
 ## Requirements
@@ -110,7 +110,7 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `P` | Play / pause the radio |
 | `O` | Pause the radio |
 | `N` | Next track |
-| `R` | Random track |
+| `R` | Reshuffle the playlist |
 | `B` | **Weather** broadcast (Alex → Samantha → Lee); press again to mute / unmute |
 | `I` | **Central Florida news** broadcast (Walter) |
 | `K` | **Market** broadcast (Penny) |
