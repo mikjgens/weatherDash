@@ -52,7 +52,15 @@ function playStartupSound(logBox) {
 }
 
 const screen = blessed.screen({
-  smartCSR: true,
+  // smartCSR is intentionally OFF. blessed's own docs warn it "is known to cause
+  // flickering with elements that are not full-width" — it optimizes scrolling by
+  // emitting a terminal scroll-region (CSR) escape, but EVERY panel here is a
+  // partial-width column sharing rows with its neighbors. On a scrolling panel
+  // (the LOCAL TELEMETRY typewriter, the INTEL FEED log) that produced a mangled,
+  // shifted line with a stray border char (e.g. "GST" rendering as ">GSTD" with a
+  // leading │). The default (full-width-only CSR) repaints those cells correctly;
+  // the perf cost is negligible since blessed still only writes changed cells.
+  smartCSR: false,
   fullUnicode: true,
   title: 'WEATHER TACTICAL COMMAND',
   dockBorders: true
