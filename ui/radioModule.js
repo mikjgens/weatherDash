@@ -50,6 +50,7 @@ function createRadio(grid, screen, logBox) {
   let currentTimeSec = 0;
   let currentLengthSec = 0;
   let lastIsPlaying = 1;
+  let sawPlaying = false;    // did VLC ever report THIS track as playing?
   let advancing = false;
   // Skip-storm guard: if files can't be decoded (e.g. a future .mid drop with no
   // VLC plugin), VLC reports not-playing right after load and maybeAutoNext would
@@ -127,6 +128,7 @@ function createRadio(grid, screen, logBox) {
     currentTimeSec = 0;
     currentLengthSec = 0;
     lastIsPlaying = 1;
+    sawPlaying = false;   // fresh track — hasn't been confirmed playing yet
     pendingReplies = [];
   }
 
@@ -151,7 +153,7 @@ function createRadio(grid, screen, logBox) {
         const type = pendingReplies.shift();
         if (type === 'time') currentTimeSec = Number(line);
         else if (type === 'length') currentLengthSec = Number(line);
-        else if (type === 'playing') lastIsPlaying = Number(line);
+        else if (type === 'playing') { lastIsPlaying = Number(line); if (lastIsPlaying === 1) sawPlaying = true; }
       }
     });
     setTimeout(() => { sendVlc('volume ' + NORMAL_VOLUME); renderState(); }, 500);
@@ -224,26 +226,36 @@ function createRadio(grid, screen, logBox) {
   }
 
   // End-of-track: VLC reports is_playing=0 once a single-item playlist finishes.
-  // Wait out a start-up grace window so we don't treat the load gap as an end.
+  // Decide "ended vs never-decoded" by STATE, not by elapsed time: a track that
+  // VLC ever reported as playing (sawPlaying) is a genuine end no matter how long
+  // it ran — so a real song can NEVER be miscounted as a dead file. Only a track
+  // that never reported playing within a generous window counts toward the skip-
+  // storm guard. (The old time-only check misread a slow load gap as "undecodable"
+  // and, after ~one playlist of those false hits, stalled the radio for good —
+  // the "goes quiet after all the tracks play" bug.)
   function maybeAutoNext() {
     if (!isPlaying || isPaused || advancing || playbackStalled) return;
-    if (Date.now() - startedAt < 2500) return;
-    if (lastIsPlaying === 0) {
-      // Ended within ~1.5s of the grace window = the file likely never decoded.
-      // A genuine track end happens far later, which resets the failure counter.
-      if (Date.now() - startedAt < 4000) {
-        if (++autoNextFails > playlist.length) {
-          playbackStalled = true;
-          if (logBox) logBox.log('RADIO: NO PLAYABLE TRACKS — STOPPED ([N] RETRIES)');
-          return;
-        }
-      } else {
-        autoNextFails = 0;
+    if (Date.now() - startedAt < 2500) return;   // start-up grace (load gap)
+    if (lastIsPlaying !== 0) return;             // still playing
+
+    if (sawPlaying) {
+      autoNextFails = 0;                         // it really played — genuine end
+    } else {
+      if (Date.now() - startedAt < 6000) return; // give a slow load more time
+      if (++autoNextFails > playlist.length) {   // never decoded across the whole list
+        playbackStalled = true;
+        if (logBox) logBox.log('RADIO: NO PLAYABLE TRACKS — RETRYING IN 30S ([N] RETRIES NOW)');
+        // Self-recover: don't stay silent forever. Retry from the top after a
+        // pause in case it was transient (e.g. VLC hiccup, not truly dead files).
+        setTimeout(() => {
+          if (playbackStalled) { playbackStalled = false; autoNextFails = 0; playCurrent(); }
+        }, 30000);
+        return;
       }
-      advancing = true;
-      if (logBox) logBox.log('RADIO: TRACK ENDED — AUTO NEXT');
-      advance();
     }
+    advancing = true;
+    if (logBox) logBox.log('RADIO: TRACK ENDED — AUTO NEXT');
+    advance();
   }
 
   // =======================================================
