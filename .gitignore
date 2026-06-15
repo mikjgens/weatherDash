@@ -23,6 +23,12 @@ node_modules/
 # Local-only third-party skills (installed via skillfish, not vendored)
 .claude/skills/
 
+# Internal AI / dev working notes — kept on the local machine, NOT published.
+# (Purged from history 2026-06-14; the public-facing doc is README.md.)
+CLAUDE.md
+IMPLEMENTATION_GUIDE.md
+AGENTS.md
+
 # Local brainstorming / scratch (never publish)
 braille-eye-candy.html
 .claude/projects/
