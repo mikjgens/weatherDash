@@ -161,7 +161,8 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `K` | **Market** broadcast (Penny) |
 | `T` | **Total** broadcast — weather, news, and market back to back |
 | `C` | Toggle the hourly chime on / off |
-| `Esc` / `q` / `Ctrl-C` | Exit |
+| `?` | **System Briefing** — a pop-up explaining every panel, its data source, and the keys |
+| `Esc` / `q` / `Ctrl-C` | Exit (while the Briefing is open, `Esc` closes it instead) |
 
 ## Built to run for days
 

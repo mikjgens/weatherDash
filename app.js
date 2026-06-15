@@ -29,6 +29,7 @@ const { createSeismic } = require('./ui/seismicModule');
 const { createMarket } = require('./ui/marketModule');
 const { createRadio } = require('./ui/radioModule');
 const { createHourlyChime } = require('./ui/chimeModule');
+const { createAbout } = require('./ui/aboutModule');
 
 // Tracked so shutdown() can kill it — previously this was a detached/unref'd
 // child that kept playing after the app quit if you exited during the ~3s
@@ -72,6 +73,7 @@ screen.on('resize', () => {
   // just below; this closure only runs on a later resize event, by which point
   // it's initialized. checkTerminalSize() is hoisted and repaints itself.
   if (grid && typeof grid.relayout === 'function') grid.relayout();
+  try { renderFooter(); } catch (_) {}   // re-pad the credit/keys to the new width
   // Force a FULL repaint after a resize. blessed's render is "smart" — it only
   // rewrites cells it thinks changed (diffing against olines), so growing the
   // window (e.g. going full-screen) leaves STALE characters from the old, smaller
@@ -154,10 +156,24 @@ const weatherVoice = createWeatherVoice(screen, logBox, avatarTranscript, radioC
 // other. Toggle with [C].
 const hourlyChime = createHourlyChime(screen, logBox, weatherVoice, radioControls);
 
-grid.set(11, 0, 1, 12, blessed.box, {
-  content: ' [P] PLAY/PAUSE  [N] NEXT  [B] WEATHER  [I] NEWS  [K] MARKET  [T] TOTAL  [C] CHIME  [ESC] EXIT ',
+// Bottom bar: key map on the left, an "official" credit on the right, padded to
+// the real width so the credit hugs the right edge at any terminal size.
+const footerBox = grid.set(11, 0, 1, 12, blessed.box, {
   style: { fg: 'black', bg: 'cyan' }
 });
+function renderFooter() {
+  const w = footerBox.width || screen.width || 211;
+  const keys = ' [P] PLAY  [N] NEXT  [B] WX  [I] NEWS  [K] MKT  [T] TOTAL  [C] CHIME  [?] ABOUT  [ESC] EXIT ';
+  const credit = 'weatherDash  ·  © 2026 Mikel Jorgensen  ·  mikeljorgensen.com ';
+  const pad = Math.max(2, w - keys.length - credit.length);
+  footerBox.setContent(keys + ' '.repeat(pad) + credit);
+}
+renderFooter();
+
+// MS-DOS-style "SYSTEM BRIEFING" pop-up. [?] toggles it; it's MODAL (grabs the
+// keyboard while open), so [ESC] closes the briefing rather than quitting.
+const about = createAbout(screen, logBox);
+screen.key(['?', 'f1'], () => about.toggle());
 
 // ---------------------------------------------------------
 // MINIMUM-SIZE GUARD
@@ -223,10 +239,15 @@ function shutdown() {
     try { radioControls.stop(); } catch (_) {}
   }
   if (startupChild) { try { startupChild.kill(); } catch (_) {} startupChild = null; }
+  if (about && typeof about.stop === 'function') { try { about.stop(); } catch (_) {} }
   try { screen.destroy(); } catch (_) {}
 }
 
 screen.key(['escape', 'C-c', 'q'], () => {
+  // If the briefing is open, [ESC]/[Q] closes IT, not the app. (grabKeys already
+  // suppresses this handler while it's open; this is a belt-and-suspenders guard
+  // so a stray path can never quit out from under an open dialog.)
+  if (about && about.isOpen()) { about.close(); return; }
   shutdown();
   process.exit(0);
 });
