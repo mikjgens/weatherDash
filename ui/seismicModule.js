@@ -231,7 +231,9 @@ function createSeismic(grid, screen, logBox) {
       tickerText = 'SEISMIC NETWORK ERROR';
       if (logBox) logBox.log('SEISMIC ERROR: ' + err.message);
     });
-    req.setTimeout(8000, () => req.destroy());
+    // Pass an error so a hung socket emits 'error' (surfacing the stale state)
+    // instead of silently dropping the callback. Next interval still retries.
+    req.setTimeout(8000, () => req.destroy(new Error('request timeout')));
   }
 
   function renderMap() {

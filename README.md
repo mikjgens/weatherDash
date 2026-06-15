@@ -124,6 +124,25 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `M` | Toggle the matrix screensaver |
 | `Esc` / `q` / `Ctrl-C` | Exit |
 
+## Built to run for days
+
+This is a set-and-forget dashboard meant to live on a spare screen, so it's
+hardened to keep running without bogging, freezing, or talking over itself:
+
+- Every data feed has a request timeout and backs off (rather than hammering) on
+  errors or rate limits; a feed that fails surfaces its status instead of
+  silently freezing on stale numbers, and the whole app has a crash net so one
+  bad frame can never take it down.
+- The broadcasts and the hourly chime coordinate so they never double-up or talk
+  over each other, even if you mash the broadcast keys, and the radio ducks
+  cleanly under anyone speaking and always comes back.
+- Quitting (or just closing the terminal) always shuts the music and voices off
+  — nothing keeps playing in the background.
+
+A reliability/endurance sweep on 2026-06-16 closed the remaining edge cases here;
+see [IMPLEMENTATION_GUIDE.md](IMPLEMENTATION_GUIDE.md) §2 and
+[CLAUDE.md](CLAUDE.md) for the engineering detail.
+
 ## Data sources
 
 All feeds are free and need no account or API key: USGS (earthquakes), National

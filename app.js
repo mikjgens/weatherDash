@@ -200,17 +200,32 @@ logBox.log('MARKET WATCH ARMED - COINGECKO LIVE');
 logBox.log('SEISMIC MODULE ARMED - USGS GLOBAL FEED ACTIVE');
 logBox.log('FL WARNING SIREN ARMED - NWS ALERT FEED ACTIVE');
 
-screen.key(['escape', 'C-c', 'q'], () => {
+// Single teardown for every exit path. Kills all spawned children (say/afplay/
+// VLC) so nothing keeps talking or playing after the dashboard is gone. Done
+// explicitly here rather than relying on each module's own key handler firing in
+// the right order — that left an orphaned VLC on any non-keyboard exit.
+function shutdown() {
   if (weatherVoice && typeof weatherVoice.stop === 'function') {
-    weatherVoice.stop();
+    try { weatherVoice.stop(); } catch (_) {}
   }
   if (hourlyChime && typeof hourlyChime.stop === 'function') {
-    hourlyChime.stop();
+    try { hourlyChime.stop(); } catch (_) {}
   }
-  screensaver.stop();
-  screen.destroy();
+  if (radioControls && typeof radioControls.stop === 'function') {
+    try { radioControls.stop(); } catch (_) {}
+  }
+  try { screensaver.stop(); } catch (_) {}
+  try { screen.destroy(); } catch (_) {}
+}
+
+screen.key(['escape', 'C-c', 'q'], () => {
+  shutdown();
   process.exit(0);
 });
+
+// Closed terminal / kill — fire the same teardown so children aren't orphaned.
+process.on('SIGTERM', () => { shutdown(); process.exit(0); });
+process.on('SIGHUP', () => { shutdown(); process.exit(0); });
 
 screen.render();
 checkTerminalSize();

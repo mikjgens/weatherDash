@@ -51,6 +51,12 @@ function createRadio(grid, screen, logBox) {
   let currentLengthSec = 0;
   let lastIsPlaying = 1;
   let advancing = false;
+  // Skip-storm guard: if files can't be decoded (e.g. a future .mid drop with no
+  // VLC plugin), VLC reports not-playing right after load and maybeAutoNext would
+  // cycle the whole playlist forever. Count near-instant "ends" and give up once
+  // we've tried every track; any user action (N/R/P) clears it and retries.
+  let autoNextFails = 0;
+  let playbackStalled = false;
 
   // VLC rc replies to get_time / get_length / is_playing are all bare integers,
   // returned in the order asked. Track what each pending integer is for.
@@ -168,9 +174,14 @@ function createRadio(grid, screen, logBox) {
 
   function playResume() {
     if (!vlcProcess || !playlist.length) return;
+    autoNextFails = 0;
+    if (playbackStalled) { playbackStalled = false; playCurrent(); return; }
     if (!hasStartedPlayback) { playCurrent(); return; }
     if (isPaused) {
       sendVlc('pause'); isPlaying = true; isPaused = false;
+      // If a broadcast is talking right now, come back at the ducked level rather
+      // than blasting full volume over the anchor; unduck restores it after.
+      if (duckActive) sendVlc('volume ' + DUCK_VOLUME);
       if (logBox) logBox.log('RADIO: RESUMED');
       renderState();
     }
@@ -183,12 +194,14 @@ function createRadio(grid, screen, logBox) {
   }
   function nextTrack() {
     if (!playlist.length) return;
+    autoNextFails = 0; playbackStalled = false;
     advancing = true;
     if (logBox) logBox.log('RADIO: NEXT TRACK');
     advance();
   }
   function shuffleTrack() {
     if (!playlist.length) return;
+    autoNextFails = 0; playbackStalled = false;
     advancing = true;
     reshuffle();
     currentTrackIndex = order[0] || 0;
@@ -199,7 +212,12 @@ function createRadio(grid, screen, logBox) {
   // poll VLC for clock + playing state (one ordered batch)
   function pollVlc() {
     if (!vlcProcess || !hasStartedPlayback || isPaused) return;
-    if (pendingReplies.length > 6) pendingReplies = [];   // never let it back up
+    // Start every 1s batch clean. The replies are bare integers correlated only
+    // by arrival order, so a single dropped/extra reply would desync time vs
+    // length vs is_playing and feed a stale value into maybeAutoNext (spurious
+    // skip or missed end). Dropping any unanswered replies from the previous
+    // batch caps misalignment at one poll and self-heals.
+    pendingReplies = [];
     query('get_time', 'time');
     query('get_length', 'length');
     query('is_playing', 'playing');
@@ -208,9 +226,20 @@ function createRadio(grid, screen, logBox) {
   // End-of-track: VLC reports is_playing=0 once a single-item playlist finishes.
   // Wait out a start-up grace window so we don't treat the load gap as an end.
   function maybeAutoNext() {
-    if (!isPlaying || isPaused || advancing) return;
+    if (!isPlaying || isPaused || advancing || playbackStalled) return;
     if (Date.now() - startedAt < 2500) return;
     if (lastIsPlaying === 0) {
+      // Ended within ~1.5s of the grace window = the file likely never decoded.
+      // A genuine track end happens far later, which resets the failure counter.
+      if (Date.now() - startedAt < 4000) {
+        if (++autoNextFails > playlist.length) {
+          playbackStalled = true;
+          if (logBox) logBox.log('RADIO: NO PLAYABLE TRACKS — STOPPED ([N] RETRIES)');
+          return;
+        }
+      } else {
+        autoNextFails = 0;
+      }
       advancing = true;
       if (logBox) logBox.log('RADIO: TRACK ENDED — AUTO NEXT');
       advance();
@@ -351,14 +380,14 @@ function createRadio(grid, screen, logBox) {
   screen.key(['escape', 'C-c', 'q'], () => { if (vlcProcess) vlcProcess.kill(); });
 
   // ~9fps drives the analyzer + marquee + clock paint
-  setInterval(() => {
+  const renderTimer = setInterval(() => {
     if (isPlaying && !isPaused && tick % 3 === 0) marqueeOffset += 1;
     tick += 1;
     try { renderState(); } catch (_) {}
   }, 110);
 
-  setInterval(() => { try { pollVlc(); } catch (_) {} }, 1000);
-  setInterval(() => { try { maybeAutoNext(); } catch (_) {} }, 700);
+  const pollTimer = setInterval(() => { try { pollVlc(); } catch (_) {} }, 1000);
+  const autoNextTimer = setInterval(() => { try { maybeAutoNext(); } catch (_) {} }, 700);
 
   loadPlaylist();
   initPlayer();
@@ -383,10 +412,22 @@ function createRadio(grid, screen, logBox) {
     }
   }
 
+  // Explicit teardown for app.js's exit handler. Previously VLC was only killed
+  // by the radio's OWN escape/q key handler, which worked solely because it was
+  // registered before app.js's — fragile, and it left an orphaned VLC playing on
+  // any path that didn't fire that exact handler (e.g. SIGTERM / closed terminal).
+  function stop() {
+    try { clearInterval(renderTimer); } catch (_) {}
+    try { clearInterval(pollTimer); } catch (_) {}
+    try { clearInterval(autoNextTimer); } catch (_) {}
+    if (vlcProcess) { try { vlcProcess.kill(); } catch (_) {} vlcProcess = null; }
+  }
+
   return {
     playCurrent,            // app.js triggers startup playback (already shuffled)
     duckForBroadcast,
-    unduckAfterBroadcast
+    unduckAfterBroadcast,
+    stop
   };
 }
 

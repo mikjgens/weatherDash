@@ -81,7 +81,7 @@ function createAlerts(grid, screen, logBox) {
     );
 
     req.on('error', onError);
-    req.setTimeout(8000, () => req.destroy());
+    req.setTimeout(8000, () => req.destroy(new Error("request timeout")));
   }
 
   function severityRank(value) {

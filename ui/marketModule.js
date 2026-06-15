@@ -141,7 +141,7 @@ function createMarket(grid, screen, logBox) {
     req.on('error', () => {
       if (logBox) logBox.log('MARKET ERROR: NETWORK FEED DOWN');
     });
-    req.setTimeout(8000, () => req.destroy());
+    req.setTimeout(8000, () => req.destroy(new Error("request timeout")));
   }
 
   function fetchNews() {
@@ -176,7 +176,7 @@ function createMarket(grid, screen, logBox) {
     req.on('error', () => {
       if (logBox) logBox.log('INTEL ERROR: NEWS FEED DOWN');
     });
-    req.setTimeout(8000, () => req.destroy());
+    req.setTimeout(8000, () => req.destroy(new Error("request timeout")));
   }
 
   function fmtPct(val) {

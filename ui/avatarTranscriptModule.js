@@ -58,6 +58,11 @@ function createAvatarTranscriptModule(parentBox, screen) {
   let currentTranscript = '';
   let speechActive = false;
   let broadcasting = false;
+  // Handle for endBroadcast's "return to standby" timer. Held so a new broadcast
+  // that starts within the 8s window can cancel it — otherwise the STALE timer
+  // fires mid-new-brief, blanks the transcript and flips broadcasting=false, so
+  // the idle refresher paints the standby board over a live transcript.
+  let endTimer = null;
 
   // When no anchor is on the air, the transcript panel is dead space. Fill it
   // with a live STATION STANDBY board pulled from the signal core, refreshed on
@@ -115,6 +120,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
 
   function clearTranscriptForNewSession() {
     broadcasting = true;
+    if (endTimer) { clearTimeout(endTimer); endTimer = null; }
     if (typingTimer) {
       clearInterval(typingTimer);
       typingTimer = null;
@@ -134,6 +140,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
 
   function beginSegment(speakerName, title) {
     broadcasting = true;
+    if (endTimer) { clearTimeout(endTimer); endTimer = null; }
     avatar.setSpeaker(speakerName);
 
     if (!currentTranscript.trim()) {
@@ -217,8 +224,10 @@ function createAvatarTranscriptModule(parentBox, screen) {
     avatar.setTalking(false);
     currentTranscript += getTimeStampLine('BROADCAST END:');
     renderTranscript('{green-fg}Transmission archived in aux buffer.{/green-fg}');
-    // Return to the live standby board a few seconds after sign-off.
-    setTimeout(() => { broadcasting = false; currentTranscript = ''; }, 8000);
+    // Return to the live standby board a few seconds after sign-off. Held in
+    // endTimer so a new broadcast started within this window can cancel it.
+    if (endTimer) clearTimeout(endTimer);
+    endTimer = setTimeout(() => { broadcasting = false; currentTranscript = ''; endTimer = null; }, 8000);
   }
 
   function abortTyping() {

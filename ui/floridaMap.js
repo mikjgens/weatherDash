@@ -396,7 +396,7 @@ function createFloridaMap(grid, screen, logBox) {
           });
         });
         req.on('error', () => {});
-        req.setTimeout(8000, () => req.destroy());
+        req.setTimeout(8000, () => req.destroy(new Error('request timeout')));
       }, index * 120);
     });
     fetchClermontTelemetry();
@@ -491,7 +491,7 @@ function createFloridaMap(grid, screen, logBox) {
       });
     });
     req.on('error', () => { if (logBox) logBox.log('MAP ERROR: TELEMETRY FETCH FAILED'); });
-    req.setTimeout(8000, () => req.destroy());
+    req.setTimeout(8000, () => req.destroy(new Error("request timeout")));
   }
 
   // =======================================================

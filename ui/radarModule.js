@@ -196,7 +196,12 @@ function createRadar(grid, screen, logBox) {
       finish(false);
     });
 
-    req.setTimeout(RADAR_TIMEOUT_MS, () => req.destroy());
+    // Settle explicitly on timeout. Radar SELF-SCHEDULES (each sweep queues the
+    // next via finish()), so a hung socket that never emits 'error' would stop
+    // finish() from ever running and freeze the panel for the rest of uptime.
+    // Passing an error makes Node emit 'error' → req.on('error') → finish(false)
+    // (idempotent via `settled`), guaranteeing the next sweep is always scheduled.
+    req.setTimeout(RADAR_TIMEOUT_MS, () => req.destroy(new Error('radar timeout')));
   }
 
   function renderHeader() {

@@ -133,6 +133,15 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
   let isSpeaking = false;
   let isAlertSoundPlaying = false;
 
+  // Covers the ENTIRE broadcast lifecycle — from the moment a broadcast is
+  // accepted, through the alert tone and the inter-stage gaps, to the last
+  // segment. isSpeaking/isAlertSoundPlaying each only cover PART of that, leaving
+  // a ~3s "dead window" (tone finished, speech not yet started) where isBusy()
+  // wrongly read false — which let a second [B] start a duplicate broadcast and
+  // let the hourly chime ring straight over the brief. This single flag closes
+  // that window for both the re-entry guard and the chime's isBusy() check.
+  let broadcastActive = false;
+
   // Set true while another module (e.g. the hourly chime) is using the
   // speakers, so a brief won't start on top of it. The chime checks isBusy()
   // before ringing; this flag is the reverse guard so [B] yields to a chime.
@@ -300,7 +309,12 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
     req.on('error', (err) => {
       onError(err);
     });
-    req.setTimeout(8000, () => req.destroy());
+    // Settle the failure path explicitly on timeout. A BARE req.destroy() on a
+    // still-pending socket is NOT guaranteed to emit 'error', which would leave
+    // this fetch's callback (and, via refreshCoast, a Promise.all) unsettled
+    // forever — a slow leak of dangling closures over days of uptime. Passing an
+    // error makes Node emit 'error', routing through req.on('error') exactly once.
+    req.setTimeout(8000, () => req.destroy(new Error('request timeout')));
   }
 
   // Promise wrapper around the raw fetchJson so a marine report can wait on BOTH
@@ -551,7 +565,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
   // True while a weather brief is actively talking — the hourly chime checks
   // this and waits rather than ringing over a brief.
   function isBusy() {
-    return isSpeaking || isAlertSoundPlaying;
+    return isSpeaking || isAlertSoundPlaying || broadcastActive;
   }
 
   // Let another audio source (the hourly chime) claim the speakers so a brief
@@ -587,6 +601,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
     runSegment(s.speaker, s.title, s.voice, s.rate, s.text, (err) => {
       if (err) {
         isSpeaking = false;
+        broadcastActive = false;
         if (avatarTranscript) avatarTranscript.abortTyping();
         restoreRadio();
         if (logBox) logBox.log('VOICE WX ERROR: SAY FAILED (' + s.title + ') - ' + err.message);
@@ -613,7 +628,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
   // ducking, and the segment chain. Every broadcast ([B]/[I]/[K]/[T]) goes
   // through here, so audio coordination and mute work identically for all.
   function playBroadcast(label, buildSegments, isReady, readyMsg) {
-    if (isSpeaking || isAlertSoundPlaying) {
+    if (isSpeaking || isAlertSoundPlaying || broadcastActive) {
       if (logBox) logBox.log('VOICE WX: BROADCAST ALREADY IN PROGRESS.');
       return;
     }
@@ -638,6 +653,9 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
       return;
     }
 
+    // Claim the whole broadcast lifecycle up front (closes the dead window —
+    // see the broadcastActive declaration). Cleared on completion or error.
+    broadcastActive = true;
     isAlertSoundPlaying = true;
     duckRadio();
     if (logBox) logBox.log('VOICE WX: ' + label + ' - ALERT TONE.');
@@ -658,6 +676,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
         setTimeout(() => {
           runChain(segments, 0, () => {
             isSpeaking = false;
+            broadcastActive = false;
             restoreRadio();
             if (avatarTranscript) avatarTranscript.endBroadcast();
             if (logBox) logBox.log('VOICE WX: ' + label + ' COMPLETE.');
@@ -688,7 +707,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
   // toggles mute (only one broadcast plays at a time, so any key mutes it).
   function bindBroadcastKey(keys, starter) {
     screen.key(keys, () => {
-      if (isSpeaking || isAlertSoundPlaying) toggleMute();
+      if (isSpeaking || isAlertSoundPlaying || broadcastActive) toggleMute();
       else starter();
     });
   }
