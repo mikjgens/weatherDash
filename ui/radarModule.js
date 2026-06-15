@@ -65,6 +65,7 @@ function createRadar(grid, screen, logBox) {
   let sourceIndex = 0;
 
   let activeFlights = [];
+  let fleetStats = null;   // aggregate stats, recomputed only when activeFlights changes
   let currentFlightIndex = 0;
   let rosterScrollOffset = 0;
   let scanPulse = false;
@@ -211,6 +212,13 @@ function createRadar(grid, screen, logBox) {
             .filter(ac => ac && typeof ac.lat === 'number' && typeof ac.lon === 'number')
             .map(buildFlightRecord)
             .sort((a, b) => b.altitudeNum - a.altitudeNum);
+          // The flight set just changed — clamp the cursors so a smaller sweep
+          // can't leave currentFlightIndex pointing past the array (renderDetailCard
+          // would read undefined and the frame would throw), and recompute the
+          // fleet-stats aggregates ONCE here instead of every render frame.
+          if (currentFlightIndex >= activeFlights.length) currentFlightIndex = 0;
+          if (rosterScrollOffset >= activeFlights.length) rosterScrollOffset = 0;
+          recomputeFleetStats();
           if (logBox) logBox.log(`RADAR: ${activeFlights.length} TRACKS FOUND (ADS-B)`);
 
           // publish the headline to the signal core (consumed by the Lee anchor)
@@ -313,6 +321,7 @@ function createRadar(grid, screen, logBox) {
       return;
     }
     const current = activeFlights[currentFlightIndex];
+    if (!current) return; // clamped on fetch, but never index past the array
     const cells = detailFields.map((field, idx) => {
       const val = current[field.key];
       let valStr;
@@ -325,21 +334,37 @@ function createRadar(grid, screen, logBox) {
     detailBox.setContent(head + '\n' + pairUp(cells));
   }
 
+  // Heavy aggregation over the WHOLE fleet — runs ONCE per sweep (called from the
+  // fetch handler), not every render frame. The data only changes every ~60s, so
+  // recomputing this 20×/sec was pure waste (the owner's "never bog" rule).
+  function recomputeFleetStats() {
+    if (!activeFlights.length) { fleetStats = null; return; }
+    let altSum = 0, altN = 0, altMax = 0, spdSum = 0, spdN = 0, spdMax = 0;
+    let groundCount = 0, climbCount = 0, descCount = 0;
+    const countries = new Set();
+    for (const f of activeFlights) {
+      if (f.altitudeNum > 0) { altSum += f.altitudeNum; altN++; if (f.altitudeNum > altMax) altMax = f.altitudeNum; }
+      const sp = parseInt((f.speed && f.speed.text) || '0', 10);
+      if (sp > 0) { spdSum += sp; spdN++; if (sp > spdMax) spdMax = sp; }
+      const vt = f.vertical && f.vertical.text;
+      if (f.status && f.status.text === 'ON GROUND') groundCount++;
+      if (vt && vt.startsWith('CLIMB')) climbCount++;
+      else if (vt && vt.startsWith('DESC')) descCount++;
+      if (f.country && f.country.text) countries.add(f.country.text);
+    }
+    fleetStats = {
+      avgAlt: altN ? Math.round(altSum / altN) : 0, maxAlt: altMax,
+      avgSpd: spdN ? Math.round(spdSum / spdN) : 0, maxSpd: spdMax,
+      groundCount, climbCount, descCount, originCount: countries.size
+    };
+  }
+
   function renderFleetStats() {
-    if (!activeFlights.length) {
+    if (!fleetStats) {
       fleetStatsBox.setContent('{gray-fg}AWAITING RADAR SWEEP...{/}');
       return;
     }
-    const altitudes = activeFlights.map(f => f.altitudeNum).filter(a => a > 0);
-    const speeds = activeFlights.map(f => parseInt((f.speed && f.speed.text) || '0', 10)).filter(s => s > 0);
-    const avgAlt = altitudes.length ? Math.round(altitudes.reduce((a, b) => a + b, 0) / altitudes.length) : 0;
-    const maxAlt = altitudes.length ? Math.max(...altitudes) : 0;
-    const avgSpd = speeds.length ? Math.round(speeds.reduce((a, b) => a + b, 0) / speeds.length) : 0;
-    const maxSpd = speeds.length ? Math.max(...speeds) : 0;
-    const groundCount = activeFlights.filter(f => f.status && f.status.text === 'ON GROUND').length;
-    const climbCount  = activeFlights.filter(f => f.vertical && f.vertical.text && f.vertical.text.startsWith('CLIMB')).length;
-    const descCount   = activeFlights.filter(f => f.vertical && f.vertical.text && f.vertical.text.startsWith('DESC')).length;
-    const countries = [...new Set(activeFlights.map(f => f.country && f.country.text).filter(Boolean))];
+    const { avgAlt, maxAlt, avgSpd, maxSpd, groundCount, climbCount, descCount, originCount } = fleetStats;
 
     // Single-row strip. Avg/max are folded into one "avg/max" pair per metric and
     // the fields are PACKED to the box's real inner width — lowest-priority field
@@ -354,7 +379,7 @@ function createRadar(grid, screen, logBox) {
       { s: `{green-fg}CLB ${climbCount}{/}`, w: ('CLB ' + climbCount).length },
       { s: `{red-fg}DSC ${descCount}{/}`, w: ('DSC ' + descCount).length },
       { s: `{gray-fg}GND ${groundCount}{/}`, w: ('GND ' + groundCount).length },
-      { s: `{magenta-fg}ORIG ${countries.length}{/}`, w: ('ORIG ' + countries.length).length }
+      { s: `{magenta-fg}ORIG ${originCount}{/}`, w: ('ORIG ' + originCount).length }
     ];
     let fsLine = '', fsW = 0;
     for (const t of fsTokens) {
