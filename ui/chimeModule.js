@@ -1,8 +1,9 @@
 const { spawn, spawnSync } = require('child_process');
 
 // HOURLY CHIME — a town-clock striking the hour in macOS's singing "Bells"
-// voice. Strikes N times for the hour (12-hour clock), then announces the time,
-// with little flourishes at noon, midnight, and the small hours.
+// voice. Gives a single strike, then announces the time once, with little
+// flourishes at noon, midnight, and the small hours. (It used to strike once per
+// hour-number — up to twelve "Dong"s — which read as the chime repeating itself.)
 //
 // Guardrails baked in:
 //   - Never rings over a weather brief (checks weatherVoice.isBusy()), and the
@@ -55,8 +56,11 @@ function createHourlyChime(screen, logBox, weatherVoice, radioControls) {
     const h24 = date.getHours();
     const h12 = h24 % 12 || 12;
 
-    // Strike the hour, like a clock tower.
-    const strikes = new Array(h12).fill('Dong').join('. ') + '. ';
+    // ONE chime strike, then announce the hour once. (Previously it struck
+    // "Dong" h12 times — up to twelve in a row — which sounded like the chime
+    // repeating itself over and over and broke immersion. A single strike plus
+    // the spoken time is the clean "town clock announces the hour" we want.)
+    const strikes = 'Dong. ';
 
     let announcement;
     if (h24 === 0) {
