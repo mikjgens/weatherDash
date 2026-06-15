@@ -49,10 +49,20 @@ function createRadar(grid, screen, logBox) {
     label: ' FLEET STATS '
   });
 
-  const FL_MIN_LAT = 27.0;
-  const FL_MAX_LAT = 29.9;
-  const FL_MIN_LON = -83.5;
-  const FL_MAX_LON = -80.0;
+  // Central-Florida coverage as a center + radius (the keyless ADS-B feeds take
+  // point/radius, not a bbox). Centered near Clermont; 150nm covers the peninsula
+  // core. Two free, NO-KEY community ADS-B sources — we rotate to the other on
+  // failure so one provider being down doesn't kill the panel. (OpenSky used to
+  // serve this anonymously but throttled anonymous access to ~nothing in 2025;
+  // these need no account, so weatherDash stays 100% keyless.)
+  const RADAR_LAT = 28.5;
+  const RADAR_LON = -81.7;
+  const RADAR_RADIUS_NM = 150;
+  const RADAR_SOURCES = [
+    (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`,
+    (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`
+  ];
+  let sourceIndex = 0;
 
   let activeFlights = [];
   let currentFlightIndex = 0;
@@ -88,13 +98,36 @@ function createRadar(grid, screen, logBox) {
     return out;
   }
 
-  function verticalState(verticalRate, onGround) {
+  // fpm is already feet-per-minute from the ADS-B feed (baro_rate), so no unit
+  // conversion here (unlike OpenSky, which gave m/s).
+  function verticalState(fpm, onGround) {
     if (onGround) return { text: 'GROUND', color: 'red' };
-    if (verticalRate === null || verticalRate === undefined) return { text: 'LEVEL', color: 'green' };
-    const fpm = Math.round(verticalRate * 196.85);
+    if (fpm === null || fpm === undefined || isNaN(fpm)) return { text: 'LEVEL', color: 'green' };
+    fpm = Math.round(fpm);
     if (fpm > 300) return { text: `CLIMB +${fpm}`, color: 'yellow' };
     if (fpm < -300) return { text: `DESC ${fpm}`, color: 'red' };
     return { text: `LEVEL ${fpm}`, color: 'green' };
+  }
+
+  // The keyless ADS-B feeds don't carry origin_country (OpenSky did), but they DO
+  // carry the tail-number registration, whose prefix maps to a country by ICAO
+  // allocation. Cover the common ones over Florida; unknown → "INTL" so the
+  // ORIGIN field and the fleet-stats country count stay meaningful.
+  const REG_COUNTRY = {
+    N: 'UNITED STATES', C: 'CANADA', XA: 'MEXICO', XB: 'MEXICO', XC: 'MEXICO',
+    G: 'UNITED KINGDOM', D: 'GERMANY', F: 'FRANCE', I: 'ITALY', EC: 'SPAIN',
+    PH: 'NETHERLANDS', OO: 'BELGIUM', HB: 'SWITZERLAND', OE: 'AUSTRIA',
+    EI: 'IRELAND', CS: 'PORTUGAL', SE: 'SWEDEN', LN: 'NORWAY', OY: 'DENMARK',
+    TC: 'TURKEY', VH: 'AUSTRALIA', JA: 'JAPAN', B: 'CHINA', VT: 'INDIA',
+    PT: 'BRAZIL', PP: 'BRAZIL', PR: 'BRAZIL', PS: 'BRAZIL', LV: 'ARGENTINA',
+    CC: 'CHILE', HK: 'COLOMBIA', YV: 'VENEZUELA', HP: 'PANAMA', TI: 'COSTA RICA',
+    CU: 'CUBA', C6: 'BAHAMAS', '6Y': 'JAMAICA', ZS: 'SOUTH AFRICA', A6: 'UAE',
+    A7: 'QATAR', HZ: 'SAUDI ARABIA', '4X': 'ISRAEL'
+  };
+  function countryFromReg(reg) {
+    if (!reg) return 'UNKNOWN';
+    const r = String(reg).toUpperCase().replace(/-/g, '');
+    return REG_COUNTRY[r.slice(0, 2)] || REG_COUNTRY[r.slice(0, 1)] || 'INTL';
   }
 
   function statusState(onGround, velocity) {
@@ -103,48 +136,57 @@ function createRadar(grid, screen, logBox) {
     return { text: 'TRANSIT', color: 'yellow' };
   }
 
-  function buildFlightRecord(flight) {
-    const callsign = flight[1] ? flight[1].trim() : 'UNKNOWN';
-    const altitudeNum = Math.round((flight[7] || 0) * 3.28084);
-    const velocityNum = Math.round((flight[9] || 0) * 2.23694);
+  // ADS-B aircraft object (airplanes.live / adsb.lol share this schema):
+  //   hex, flight, r(eg), t(ype), desc, ownOp, alt_baro (ft or "ground"),
+  //   alt_geom (ft), gs (knots), track, baro_rate (ft/min), squawk, lat, lon.
+  function buildFlightRecord(ac) {
+    const onGround = ac.alt_baro === 'ground' || ac.alt_baro === 'gnd';
+    const altitudeNum = (typeof ac.alt_baro === 'number') ? Math.round(ac.alt_baro) : 0;
+    const velocityNum = Math.round((Number(ac.gs) || 0) * 1.15078); // knots -> mph
+    const lat = Number(ac.lat), lon = Number(ac.lon);
+    const callsign = (ac.flight && ac.flight.trim()) ||
+      (ac.r && String(ac.r).trim()) || (ac.hex || 'UNKNOWN');
+    const typeText = ac.desc || ac.t || 'AIRCRAFT';
     return {
       altitudeNum, rosterText: callsign,
-      lat: flight[6], lon: flight[5],
+      lat, lon,
       callsign: { text: callsign, color: 'white' },
-      country: { text: (flight[2] || 'UNKNOWN').toUpperCase(), color: 'white' },
-      icao24: { text: (flight[0] || 'UNKNOWN').toUpperCase(), color: 'white' },
-      position: { text: `${(flight[6] || 0).toFixed(2)} / ${(flight[5] || 0).toFixed(2)}`, color: 'yellow' },
-      altitude: { text: `${altitudeNum}FT`, color: 'yellow' },
-      geoAltitude: { text: `${Math.round((flight[13] || 0) * 3.28084)}FT`, color: 'yellow' },
+      country: { text: countryFromReg(ac.r), color: 'white' },
+      icao24: { text: String(ac.hex || 'UNKNOWN').toUpperCase(), color: 'white' },
+      position: { text: `${(lat || 0).toFixed(2)} / ${(lon || 0).toFixed(2)}`, color: 'yellow' },
+      altitude: { text: onGround ? 'GROUND' : `${altitudeNum}FT`, color: 'yellow' },
+      geoAltitude: { text: `${Math.round(Number(ac.alt_geom) || 0)}FT`, color: 'yellow' },
       speed: { text: `${velocityNum}MPH`, color: 'yellow' },
-      heading: { text: `${Math.round(flight[10] || 0)}°`, color: 'yellow' },
-      vertical: verticalState(flight[11], !!flight[8]),
-      status: statusState(!!flight[8], velocityNum),
-      squawk: { text: flight[14] || 'NONE', color: 'grey' },
-      contact: { text: 'PUBLIC-DATA', color: 'cyan' },
-      category: { text: 'AIRCRAFT', color: 'magenta' }
+      heading: { text: `${Math.round(Number(ac.track) || 0)}°`, color: 'yellow' },
+      vertical: verticalState(Number(ac.baro_rate), onGround),
+      status: statusState(onGround, velocityNum),
+      squawk: { text: ac.squawk || 'NONE', color: 'grey' },
+      contact: { text: 'ADS-B LIVE', color: 'cyan' },
+      category: { text: String(typeText).toUpperCase(), color: 'magenta' }
     };
   }
 
-  // OpenSky's anonymous API has a small daily credit budget, so we DON'T poll on
-  // a fixed fast timer — the old 30s interval (~2880 calls/day) blew the ~400/day
-  // anonymous budget within hours and then silently rate-limited. Instead each
-  // sweep schedules the next one, backing off exponentially on 429/error and
-  // snapping back to RADAR_BASE_MS on success. (Wiring OpenSky credentials would
-  // raise the budget and allow a faster base rate.)
+  // Be a good citizen of the free community feeds: poll gently (60s base), and on
+  // any failure back off AND rotate to the other source, so one provider being
+  // down or rate-limiting just fails over instead of freezing the panel.
   const RADAR_BASE_MS = 60 * 1000;
   const RADAR_MAX_MS = 5 * 60 * 1000;
   const RADAR_TIMEOUT_MS = 8 * 1000;
   let scanDelayMs = RADAR_BASE_MS;
 
   function scheduleNextScan(success) {
-    scanDelayMs = success ? RADAR_BASE_MS : Math.min(scanDelayMs * 2, RADAR_MAX_MS);
+    if (success) {
+      scanDelayMs = RADAR_BASE_MS;
+    } else {
+      scanDelayMs = Math.min(scanDelayMs * 2, RADAR_MAX_MS);
+      sourceIndex = (sourceIndex + 1) % RADAR_SOURCES.length; // fail over
+    }
     setTimeout(fetchAirspace, scanDelayMs);
   }
 
   function fetchAirspace() {
     if (logBox) logBox.log('RADAR: SWEEPING PUBLIC AIRSPACE...');
-    const url = `https://opensky-network.org/api/states/all?lamin=${FL_MIN_LAT}&lomin=${FL_MIN_LON}&lamax=${FL_MAX_LAT}&lomax=${FL_MAX_LON}`;
+    const url = RADAR_SOURCES[sourceIndex](RADAR_LAT, RADAR_LON, RADAR_RADIUS_NM);
 
     let settled = false;
     const finish = (success) => {
@@ -153,7 +195,7 @@ function createRadar(grid, screen, logBox) {
       scheduleNextScan(success);
     };
 
-    const req = https.get(url, { headers: { 'User-Agent': 'Node-Radar-App' } }, (res) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'weatherDash-radar (personal dashboard)' } }, (res) => {
       if (res.statusCode === 429 || res.statusCode === 503) {
         res.resume(); // drain the body so the socket is freed
         if (logBox) logBox.log(`RADAR: RATE LIMITED (${res.statusCode}) - BACKING OFF`);
@@ -165,8 +207,11 @@ function createRadar(grid, screen, logBox) {
       res.on('end', () => {
         try {
           const parsed = JSON.parse(data);
-          activeFlights = (parsed.states || []).map(buildFlightRecord).sort((a, b) => b.altitudeNum - a.altitudeNum);
-          if (logBox) logBox.log(`RADAR: ${activeFlights.length} TRACKS FOUND (PUBLIC)`);
+          activeFlights = (parsed.ac || [])
+            .filter(ac => ac && typeof ac.lat === 'number' && typeof ac.lon === 'number')
+            .map(buildFlightRecord)
+            .sort((a, b) => b.altitudeNum - a.altitudeNum);
+          if (logBox) logBox.log(`RADAR: ${activeFlights.length} TRACKS FOUND (ADS-B)`);
 
           // publish the headline to the signal core (consumed by the Lee anchor)
           const lead = activeFlights[0];

@@ -43,7 +43,7 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   shows the feed status, refresh cadence, and what it's watching for
 - **Market watch** — live crypto prices for 12 assets across two auto-flipping
   pages, with 1-hour / 24-hour / 7-day change, volume, and market cap (CoinGecko)
-- **Aircraft radar** — planes overhead (OpenSky), with a per-aircraft analysis
+- **Aircraft radar** — planes overhead (live ADS-B), with a per-aircraft analysis
   card and a **fleet-stats** footer (average/max altitude and speed, climb/
   descent counts, origin countries)
 - **World clocks** — plus a **cycle** box with sunrise, sunset, daylight length,
@@ -192,10 +192,11 @@ see [IMPLEMENTATION_GUIDE.md](IMPLEMENTATION_GUIDE.md) §2 and
 
 ## Data sources
 
-All feeds are free and need no account or API key: USGS (earthquakes), National
-Weather Service (alerts), Open-Meteo (weather + marine), CoinGecko (market),
-OpenSky (aircraft, anonymous access), and Google News (Central Florida
-headlines for the news broadcast).
+All feeds are free and need **no account or API key**: USGS (earthquakes),
+National Weather Service (alerts), Open-Meteo (weather + marine), CoinGecko
+(market), airplanes.live / adsb.lol (aircraft, community ADS-B — the radar uses
+both and fails over between them), and Google News (Central Florida headlines
+for the news broadcast).
 
 ## License
 
