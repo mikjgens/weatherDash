@@ -31,6 +31,9 @@ where I started, pasting code back and forth. From there I moved into the
 **terminal** and started building locally, asking the AI what to copy-paste at
 each step, slowly standing up the whole workbench myself. Even learning *that*
 workflow — what a terminal, a repo, a refactor even were — was brand new to me.
+Eventually I moved the code over to my regular **MacBook** to run Claude Code and
+finish it off — and now I can just **mirror it to the TV** and nerd out over the
+dashboard. Life is good.
 
 It's also a love letter to a few things I've always been into. I grew up in the
 '90s in front of **MS-DOS** and amber terminals. I've always been quietly
@@ -95,20 +98,6 @@ explains every panel, its data source, and the keys.
 sensors, topped with the Clermont forecast and an hourly strip, with a statewide
 hot/cool ranking along the bottom.*
 
-<table>
-<tr>
-<td width="45%">
-
-**Live Sky — a weather-reactive flamingo**
-
-<img src="docs/live-sky.png" alt="A braille-art scene: a pink flamingo standing in a rippling cyan lake under a drifting yellow cloud, captioned PARTLY CLOUDY 88F" width="240">
-
-*An always-on braille scene of the Clermont lakeside. He reacts to the real
-weather while the sky animates to match.*
-
-</td>
-<td width="55%">
-
 **Vibe Machine — a radio for the original soundtrack**
 
 ![Radio panel: a purple spectrum analyzer under "PLAYING NOW: Mikel Jorgensen - weatherDash", with MP3 - STEREO, the next track, and playback key hints](docs/radio.png)
@@ -116,10 +105,6 @@ weather while the sky animates to match.*
 *An animated spectrum analyzer, scrolling title, position bar and live bitrate.
 Shuffles on launch and loops forever; drop any audio into `music/` and it's
 picked up automatically.*
-
-</td>
-</tr>
-</table>
 
 > Every image here is rendered straight from the dashboard's own panels (see
 > [`scripts/record.js`](scripts/record.js)) — these are the real terminal cells,
