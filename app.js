@@ -65,6 +65,14 @@ screen.on('resize', () => {
   // just below; this closure only runs on a later resize event, by which point
   // it's initialized. checkTerminalSize() is hoisted and repaints itself.
   if (grid && typeof grid.relayout === 'function') grid.relayout();
+  // Force a FULL repaint after a resize. blessed's render is "smart" — it only
+  // rewrites cells it thinks changed (diffing against olines), so growing the
+  // window (e.g. going full-screen) leaves STALE characters from the old, smaller
+  // layout behind — they showed up as stray border bars / shifted text inside
+  // panels like LOCAL TELEMETRY. realloc() blanks both buffers and clears the
+  // screen, so the render below repaints every panel from scratch with nothing
+  // left over. (Same resize-fragility class as the contrib-canvas widgets.)
+  try { if (typeof screen.realloc === 'function') screen.realloc(); } catch (_) {}
   checkTerminalSize();
 });
 

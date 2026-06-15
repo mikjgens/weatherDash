@@ -334,6 +334,11 @@ function createFloridaMap(grid, screen, logBox) {
     label: ' LOCAL TELEMETRY ',
     border: { type: 'line' },
     tags: true,
+    // wrap:false — blessed wraps on VISIBLE width; a long telemetry line that
+    // overran the inner width would wrap into the border and shift the rows
+    // below it. Every panel in this app sets this; the typewriter relies on one
+    // line per row for its height math.
+    wrap: false,
     style: { fg: 'magenta', border: { fg: 'cyan' }, bg: 'black' },
     content: ''
   });
