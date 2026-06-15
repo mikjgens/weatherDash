@@ -161,7 +161,6 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 | `K` | **Market** broadcast (Penny) |
 | `T` | **Total** broadcast — weather, news, and market back to back |
 | `C` | Toggle the hourly chime on / off |
-| `M` | Toggle the matrix screensaver |
 | `Esc` / `q` / `Ctrl-C` | Exit |
 
 ## Built to run for days

@@ -28,7 +28,6 @@ const { createAlerts } = require('./ui/alertsModule');
 const { createSeismic } = require('./ui/seismicModule');
 const { createMarket } = require('./ui/marketModule');
 const { createRadio } = require('./ui/radioModule');
-const { createScreensaver } = require('./ui/screensaverModule');
 const { createHourlyChime } = require('./ui/chimeModule');
 
 // Tracked so shutdown() can kill it — previously this was a detached/unref'd
@@ -155,18 +154,8 @@ const weatherVoice = createWeatherVoice(screen, logBox, avatarTranscript, radioC
 // other. Toggle with [C].
 const hourlyChime = createHourlyChime(screen, logBox, weatherVoice, radioControls);
 
-// Tactical matrix screensaver (ascii-terminal-animation-pack) — opt-in via [M];
-// any key returns to the dashboard. Never auto-starts.
-const screensaver = createScreensaver(screen, logBox);
-screen.key(['m', 'M'], () => screensaver.toggle());
-screen.on('keypress', (ch, key) => {
-  if (screensaver.isActive() && key && key.name !== 'm') {
-    screensaver.stop();
-  }
-});
-
 grid.set(11, 0, 1, 12, blessed.box, {
-  content: ' [P] PLAY/PAUSE  [N] NEXT  [B] WEATHER  [I] NEWS  [K] MARKET  [T] TOTAL  [C] CHIME  [M] MATRIX  [ESC] EXIT ',
+  content: ' [P] PLAY/PAUSE  [N] NEXT  [B] WEATHER  [I] NEWS  [K] MARKET  [T] TOTAL  [C] CHIME  [ESC] EXIT ',
   style: { fg: 'black', bg: 'cyan' }
 });
 
@@ -234,7 +223,6 @@ function shutdown() {
     try { radioControls.stop(); } catch (_) {}
   }
   if (startupChild) { try { startupChild.kill(); } catch (_) {} startupChild = null; }
-  try { screensaver.stop(); } catch (_) {}
   try { screen.destroy(); } catch (_) {}
 }
 
