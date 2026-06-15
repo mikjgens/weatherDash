@@ -138,12 +138,14 @@ hardened to keep running without bogging, freezing, or talking over itself:
   tell live numbers from frozen ones across the whole board without reading the
   log. The radar says **LINK RETRY** (instead of pretending to scan) while it's
   backed off, and a live broadcast types into the transcript behind a blinking
-  cursor.
-- The broadcasts and the hourly chime coordinate so they never double-up or talk
-  over each other, even if you mash the broadcast keys, and the radio ducks
-  cleanly under anyone speaking and always comes back.
-- Quitting (or just closing the terminal) always shuts the music and voices off
-  — nothing keeps playing in the background.
+  cursor, with the panel's border lit **red** while anyone's on the air.
+- The broadcasts **and** the hourly chime coordinate so they never double-up or
+  talk over each other, even if you mash the broadcast keys, and the radio ducks
+  cleanly under anyone speaking — the voice anchors **and** the hourly bells —
+  then always comes back up.
+- Quitting (or just closing the terminal) always shuts the music and voices off,
+  including the startup dial-up tone if you exit while it's still playing —
+  nothing keeps playing in the background.
 
 A reliability/endurance sweep on 2026-06-16 closed the remaining edge cases here;
 see [IMPLEMENTATION_GUIDE.md](IMPLEMENTATION_GUIDE.md) §2 and

@@ -31,18 +31,21 @@ const { createRadio } = require('./ui/radioModule');
 const { createScreensaver } = require('./ui/screensaverModule');
 const { createHourlyChime } = require('./ui/chimeModule');
 
+// Tracked so shutdown() can kill it — previously this was a detached/unref'd
+// child that kept playing after the app quit if you exited during the ~3s
+// dial-up (the one audio child not covered by the exit teardown).
+let startupChild = null;
 function playStartupSound(logBox) {
   const soundPath = path.join(__dirname, 'sfx', 'welcomeAOL.mp3');
-  const player = spawn('afplay', [soundPath], {
-    detached: true,
+  startupChild = spawn('afplay', [soundPath], {
     stdio: 'ignore'
   });
-  player.on('error', (err) => {
+  startupChild.on('error', (err) => {
     if (logBox) {
       logBox.log('SFX ERROR: ' + err.message);
     }
   });
-  player.unref();
+  startupChild.on('close', () => { startupChild = null; });
   if (logBox) {
     logBox.log('SFX: STARTUP DIAL-UP SOUND TRIGGERED');
   }
@@ -134,7 +137,7 @@ const weatherVoice = createWeatherVoice(screen, logBox, avatarTranscript, radioC
 // Town-clock chime: the Bells voice strikes and announces each hour, on the
 // hour. Coordinates with the weather brief so the two never talk over each
 // other. Toggle with [C].
-const hourlyChime = createHourlyChime(screen, logBox, weatherVoice);
+const hourlyChime = createHourlyChime(screen, logBox, weatherVoice, radioControls);
 
 // Tactical matrix screensaver (ascii-terminal-animation-pack) — opt-in via [M];
 // any key returns to the dashboard. Never auto-starts.
@@ -214,6 +217,7 @@ function shutdown() {
   if (radioControls && typeof radioControls.stop === 'function') {
     try { radioControls.stop(); } catch (_) {}
   }
+  if (startupChild) { try { startupChild.kill(); } catch (_) {} startupChild = null; }
   try { screensaver.stop(); } catch (_) {}
   try { screen.destroy(); } catch (_) {}
 }

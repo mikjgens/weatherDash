@@ -7,6 +7,10 @@ const { spawn, spawnSync } = require('child_process');
 // Guardrails baked in:
 //   - Never rings over a weather brief (checks weatherVoice.isBusy()), and the
 //     brief yields to the chime in return (weatherVoice.setExternalAudioActive).
+//   - DUCKS the music under the strike (same duckForBroadcast/unduckAfterBroadcast
+//     mechanism the broadcasts use) so the Bells don't fight a full-volume track.
+//     Chime and broadcast are mutually exclusive (isBusy/externalAudioActive), so
+//     sharing the radio's single duckActive flag is safe.
 //   - Reads the wall clock on every tick, so a stale chime can't fire late after
 //     the Mac wakes from sleep — it only rings during minute :00 of an hour it
 //     hasn't already struck.
@@ -15,7 +19,7 @@ const { spawn, spawnSync } = require('child_process');
 //   - [C] toggles it on/off; the in-flight chime is killable on exit.
 //   - Falls back to the default system voice if "Bells" isn't installed.
 
-function createHourlyChime(screen, logBox, weatherVoice) {
+function createHourlyChime(screen, logBox, weatherVoice, radioControls) {
   const PREFERRED_VOICE = 'Bells';
   const CHIME_RATE = 150;
   const TICK_MS = 15 * 1000;
@@ -77,6 +81,11 @@ function createHourlyChime(screen, logBox, weatherVoice) {
     if (weatherVoice && typeof weatherVoice.setExternalAudioActive === 'function') {
       weatherVoice.setExternalAudioActive(false);
     }
+    // Bring the music back up. release() is the single funnel for every chime
+    // exit (close / error / toggle-off / stop), so the duck can't get stranded.
+    if (radioControls && typeof radioControls.unduckAfterBroadcast === 'function') {
+      try { radioControls.unduckAfterBroadcast(); } catch (_) {}
+    }
   }
 
   function ring(date) {
@@ -84,6 +93,11 @@ function createHourlyChime(screen, logBox, weatherVoice) {
 
     if (weatherVoice && typeof weatherVoice.setExternalAudioActive === 'function') {
       weatherVoice.setExternalAudioActive(true);
+    }
+    // Duck the music under the strike so the Bells read clearly; release()
+    // unducks on every exit path below. No-op if the radio isn't wired/playing.
+    if (radioControls && typeof radioControls.duckForBroadcast === 'function') {
+      try { radioControls.duckForBroadcast(); } catch (_) {}
     }
     log('HOURLY CHIME: ' + date.toLocaleTimeString() + (chimeVoice ? '' : ' (DEFAULT VOICE)'));
 

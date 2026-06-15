@@ -122,8 +122,18 @@ function createAvatarTranscriptModule(parentBox, screen) {
     return `{blue-fg}${prefix} ${now.toLocaleTimeString()}{/blue-fg}`;
   }
 
+  // ON-AIR cue: flip the transcript border red while a broadcast is live, cyan
+  // when idle. One property, ridden by paint loops that already run (the 35ms
+  // typing tick during a brief, the 1500ms idle refresher otherwise) — no extra
+  // render, no layout move, and it only flips on segment boundaries so it can't
+  // strobe. Composes with the separate [MUTED] label set by setMuted().
+  function setOnAir(live) {
+    transcriptBox.style.border.fg = live ? 'red' : 'cyan';
+  }
+
   function clearTranscriptForNewSession() {
     broadcasting = true;
+    setOnAir(true);
     if (endTimer) { clearTimeout(endTimer); endTimer = null; }
     if (typingTimer) {
       clearInterval(typingTimer);
@@ -144,6 +154,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
 
   function beginSegment(speakerName, title) {
     broadcasting = true;
+    setOnAir(true);
     if (endTimer) { clearTimeout(endTimer); endTimer = null; }
     avatar.setSpeaker(speakerName);
 
@@ -231,6 +242,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
   function endBroadcast() {
     typing = false;
     speechActive = false;
+    setOnAir(false);
     avatar.setTalking(false);
     currentTranscript += getTimeStampLine('BROADCAST END:');
     renderTranscript('{green-fg}Transmission archived in aux buffer.{/green-fg}');
@@ -249,6 +261,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
     typing = false;
     speechActive = false;
     broadcasting = false;
+    setOnAir(false);
     currentTranscript = '';
     avatar.setTalking(false);
     renderTranscript('{red-fg}Transmission interrupted.{/red-fg}');

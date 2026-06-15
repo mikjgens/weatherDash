@@ -537,8 +537,11 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
     if (isMuted) {
       // Silence the currently-playing child. Skip silent holds (nothing to cut)
       // and tag real `say` children so their close handler keeps the brief
-      // flowing silently rather than erroring.
-      if (activeChild && !activeChild._silentTimer && typeof activeChild.kill === 'function') {
+      // flowing silently rather than erroring. Leave the alert TONE alone — it's
+      // the one deliberate sonic moment and it's short; let it ring out and the
+      // (now muted) speech chain that follows simply runs silent.
+      if (activeChild && !activeChild._silentTimer && !isAlertSoundPlaying &&
+          typeof activeChild.kill === 'function') {
         activeChild._mutedKill = true;
         try { activeChild.kill(); } catch (_) {}
       }
