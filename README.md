@@ -1,5 +1,11 @@
 # weatherDash — Weather Tactical Command
 
+<p align="center">
+  <img src="docs/broadcast.gif" alt="A live weather broadcast running: the pink flamingo reacts to the weather on the left while the anchor's words type out on the LIVE TRANSCRIPT, the panel border lit red for ON-AIR" width="820">
+  <br>
+  <em>A weather broadcast on the air — the anchor's words type out live while the flamingo reacts to the sky.</em>
+</p>
+
 A full-screen **terminal dashboard** for macOS, styled like a tactical command
 console. It runs entirely in your terminal window and shows a wall of live
 information at a glance: weather, earthquakes, weather alerts, the crypto
@@ -12,6 +18,12 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
 
 > This is a personal passion project — my first time building something like
 > this. It's meant to be fun to look at and to run on a spare screen.
+
+<p align="center">
+  <img src="docs/overview.png" alt="The full weatherDash command center: radio spectrum, market, thermal map of Florida, live broadcast with flamingo, world seismic map, radar, alerts and clocks tiled across one screen" width="900">
+  <br>
+  <em>The whole command center at a glance.</em>
+</p>
 
 ## What's on screen
 
@@ -72,6 +84,34 @@ Built with [`blessed`](https://github.com/chjj/blessed) and
   bitrate. Shuffles on launch and loops forever. Drop any audio
   into the `music/` folder and it's picked up automatically
 - **Intel feed** — a live log of what the system is doing
+
+## A closer look
+
+**FL Theater — a live thermal map of Florida**
+
+![FL Theater: the state of Florida drawn as a glowing orange-to-red temperature field with a vertical temperature legend, a Clermont forecast header, an hourly strip, and a statewide hot/cool city ranking](docs/fl-theater.png)
+
+*The whole state rendered as a temperature field interpolated from ~23 city sensors, topped with the Clermont forecast and an hourly strip, with a statewide hot/cool ranking along the bottom.*
+
+**Live Sky — a weather-reactive flamingo**
+
+<img src="docs/live-sky.png" alt="A braille-art scene: a pink flamingo standing in a rippling cyan lake under drifting yellow clouds, captioned PARTLY CLOUDY 88F" width="260">
+
+*An always-on braille scene of the Clermont lakeside. The flamingo reacts to the real weather — umbrella in rain, leaning into the wind — while the sky animates to match the conditions and time of day.*
+
+**Vibe Machine — a Winamp-style radio for the original soundtrack**
+
+![Radio panel: a purple spectrum analyzer under "PLAYING NOW: Mikel Jorgensen - weatherDash", with MP3 - STEREO, the next track, and playback key hints](docs/radio.png)
+
+*An animated spectrum analyzer, scrolling title, position bar and live bitrate. Shuffles on launch and loops forever; drop any audio into `music/` and it's picked up automatically.*
+
+**Seismic — global earthquakes on a live world map**
+
+![Seismic panel: a green dot-matrix world map showing the continents, labeled SEISMIC ACTIVITY](docs/seismic.png)
+
+*Worldwide earthquakes from the USGS feed, plotted on a world map with a data table of magnitude, depth, region, age and tsunami flags.*
+
+> The images above are rendered straight from the dashboard's own panels (see [`scripts/record.js`](scripts/record.js)) — not screenshots of a desktop.
 
 ## Requirements
 
