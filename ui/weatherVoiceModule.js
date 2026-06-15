@@ -116,7 +116,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
     logBox.log('VOICE WX: DESKS - WALTER(NEWS)=' + NEWS_VOICE + ' PENNY(MARKET)=' + MARKET_VOICE + '.');
   }
 
-  const ALERT_SOUND_FILE = path.join(__dirname, '..', 'sfx', 'alertAOL.mp3');
+  const ALERT_SOUND_FILE = path.join(__dirname, '..', 'sfx', 'alert.wav');
   const ALERT_SOUND_DELAY_MS = 2600;
 
   let latestWeatherData = null;

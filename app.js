@@ -36,7 +36,7 @@ const { createHourlyChime } = require('./ui/chimeModule');
 // dial-up (the one audio child not covered by the exit teardown).
 let startupChild = null;
 function playStartupSound(logBox) {
-  const soundPath = path.join(__dirname, 'sfx', 'welcomeAOL.mp3');
+  const soundPath = path.join(__dirname, 'sfx', 'startup.wav');
   startupChild = spawn('afplay', [soundPath], {
     stdio: 'ignore'
   });

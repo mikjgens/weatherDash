@@ -7,9 +7,9 @@ in and it joins the rotation; no code change needed.
 
 © 2026 Mikel Jorgensen. All rights reserved. These tracks are distributed as
 part of weatherDash for use within the dashboard; they are not licensed for
-separate redistribution. **The music is NOT covered by the project's MIT
-license** ([../LICENSE](../LICENSE)) — that license applies to the source code
-only.
+separate redistribution. **The music is NOT covered by the project's code
+license** ([PolyForm Noncommercial 1.0.0](../LICENSE)) — that license applies to
+the source code only.
 
 ## Tracks
 

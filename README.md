@@ -144,7 +144,7 @@ hardened to keep running without bogging, freezing, or talking over itself:
   cleanly under anyone speaking — the voice anchors **and** the hourly bells —
   then always comes back up.
 - Quitting (or just closing the terminal) always shuts the music and voices off,
-  including the startup dial-up tone if you exit while it's still playing —
+  including the startup dial-up sound if you exit while it's still playing —
   nothing keeps playing in the background.
 
 A reliability/endurance sweep on 2026-06-16 closed the remaining edge cases here;
@@ -160,7 +160,16 @@ headlines for the news broadcast).
 
 ## License
 
-- **Code:** [MIT](LICENSE) — you're welcome to read, learn from, and reuse it.
+This is **freeware** — free to use, run, study, modify, and share for any
+**noncommercial** purpose. You just can't sell it or use it commercially.
+
+- **Code:** [PolyForm Noncommercial License 1.0.0](LICENSE) — read it, learn
+  from it, tinker with it, and share it for free; commercial use and selling are
+  not permitted. © 2026 Mikel Jorgensen.
 - **Music:** the tracks in [`music/`](music/CREDITS.md) are original work by
   **Mikel Jorgensen**, © 2026, **all rights reserved**. They are *not* covered
-  by the MIT license — please don't reuse or redistribute them separately.
+  by the code license — please don't reuse or redistribute them separately.
+- **Sound effects:** the two bundled SFX (`sfx/startup.wav`, `sfx/alert.wav`)
+  are **original, procedurally-generated** retro sounds — see
+  [`sfx/README.md`](sfx/README.md). They're covered by the code license; swap in
+  your own anytime (same filenames).

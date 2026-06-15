@@ -26,3 +26,9 @@ node_modules/
 # Local brainstorming / scratch (never publish)
 braille-eye-candy.html
 .claude/projects/
+
+# The bundled sfx (sfx/startup.wav, sfx/alert.wav) are original, generated
+# sounds (see scripts/generate_sfx.py) and ARE committed. Ignore only the old
+# third-party chimes in case any local copies linger, so they can't be re-added.
+sfx/*AOL*
+sfx/*Modem*
