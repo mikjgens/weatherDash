@@ -59,6 +59,14 @@ function createMarket(grid, screen, logBox) {
   let fullTickerText = 'LOADING GLOBAL HEADLINES...   ///   ';
   let tickerOffset = 0;
 
+  // Feed health + fresh-value flash state. lastPriceOk stamps every successful
+  // CoinGecko sync so the header can show a live/stale dot (the only data panel
+  // that had no health cue). prevPrices/flashTicks drive a brief white→yellow
+  // flash on any price that changed since the last render (bounded: 12 keys).
+  let lastPriceOk = 0;
+  let prevPrices = {};
+  let flashTicks = {};
+
   // Animation states — pageIndex now drives real slice offset
   let pageIndex = 0;           // 0 or 1
   let phase = 'hold';          // 'hold' → 'rolling' → flip
@@ -120,6 +128,7 @@ function createMarket(grid, screen, logBox) {
               const bi = TARGET_ORDER.indexOf(b.name);
               return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
             });
+            lastPriceOk = Date.now();
             if (logBox) logBox.log(`MARKET: ${prices.length} ASSETS SYNCED`);
 
             // publish the headline to the signal core (consumed by the Lee anchor):
@@ -192,8 +201,16 @@ function createMarket(grid, screen, logBox) {
     const totalPages = Math.ceil(prices.length / PAGE_SIZE);
     const pageItems = prices.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE);
 
-    let out = `{cyan-fg}ASSET  PRICE        1H      24H     7D      VOL      MCAP{/}  {gray-fg}[${pageNum}/${totalPages}]{/}\n`;
-    out += '{gray-fg}─────────────────────────────────────────────────────────────{/}\n';
+    // Health dot is width-1 ON PURPOSE: the header is ~64 visible cols and the
+    // real 213-wide inner is ~69, so a "● LIVE" word (+7) would overflow — a dot
+    // (+2) fits with headroom. Stale = older than 2 refresh cycles (5min feed).
+    const stale = !lastPriceOk || (Date.now() - lastPriceOk) > 11 * 60 * 1000;
+    const dot = stale ? '{red-fg}●{/}' : '{green-fg}●{/}';
+    // Separator spans the panel's REAL inner width (was a fixed 61-char literal
+    // that floated short of the right edge at 213 and well short at 271).
+    const sepW = Math.max(20, (marketBox.width || 63) - 2);
+    let out = `{cyan-fg}ASSET  PRICE        1H      24H     7D      VOL      MCAP{/} ${dot}{gray-fg}[${pageNum}/${totalPages}]{/}\n`;
+    out += '{gray-fg}' + '─'.repeat(sepW) + '{/}\n';
 
     for (let i = 0; i < PAGE_SIZE; i++) {
       const p = pageItems[i];
@@ -215,8 +232,15 @@ function createMarket(grid, screen, logBox) {
                `{gray-fg}${generateRoll(volStr).padEnd(9)}{/}` +
                `{gray-fg}${generateRoll(mcapStr)}{/}\n`;
       } else {
+        // Fresh-value flash: when a price differs from the last render, light the
+        // cell yellow for ~6 frames (~0.6s) so a sync reads as a live tape tick.
+        if (prevPrices[p.name] !== undefined && prevPrices[p.name] !== p.price) flashTicks[p.name] = 6;
+        prevPrices[p.name] = p.price;
+        const flashing = (flashTicks[p.name] || 0) > 0;
+        if (flashing) flashTicks[p.name] -= 1;
+        const priceCol = flashing ? 'yellow' : 'white';
         out += `{yellow-fg}${p.name.padEnd(6)}{/}` +
-               `{white-fg}${priceStr.padEnd(13)}{/}` +
+               `{${priceCol}-fg}${priceStr.padEnd(13)}{/}` +
                `{${pctColor(p.change1h)}-fg}${ch1h.padEnd(8)}{/}` +
                `{${pctColor(p.change)}-fg}${ch24h.padEnd(8)}{/}` +
                `{${pctColor(p.change7d)}-fg}${ch7d.padEnd(8)}{/}` +

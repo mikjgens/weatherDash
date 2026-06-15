@@ -358,7 +358,12 @@ function createFloridaMap(grid, screen, logBox) {
     if (charIndex < full.length) {
       charIndex += 1;
     } else {
-      displayBuffer.push(full);
+      // Colorize the KEY only once a line is COMMITTED (dim-cyan key / white value).
+      // The live typing line must stay tag-free — its char-by-char substring would
+      // otherwise slice a {tag} mid-token. Tags add zero visible width, so the
+      // settled line's width is unchanged. Matches " > TMP : 96F FEELS 99F".
+      const m = full.match(/^( > )([A-Z]{3})( : )(.*)$/);
+      displayBuffer.push(m ? `${m[1]}{cyan-fg}${m[2]}{/}${m[3]}{white-fg}${m[4]}{/}` : full);
       dataIndex = (dataIndex + 1) % telemetryData.length;
       charIndex = 0;
       pauseTicks = rawLine.includes('---') ? 35 : 15;

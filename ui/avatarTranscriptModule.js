@@ -63,6 +63,9 @@ function createAvatarTranscriptModule(parentBox, screen) {
   // fires mid-new-brief, blanks the transcript and flips broadcasting=false, so
   // the idle refresher paints the standby board over a live transcript.
   let endTimer = null;
+  // True only while live dictation is actively typing — drives the block cursor at
+  // the dictation head (the FL telemetry typewriter has one; the transcript didn't).
+  let typing = false;
 
   // When no anchor is on the air, the transcript panel is dead space. Fill it
   // with a live STATION STANDBY board pulled from the signal core, refreshed on
@@ -107,8 +110,9 @@ function createAvatarTranscriptModule(parentBox, screen) {
       body = '{gray-fg}Awaiting voice traffic...{/gray-fg}';
     }
 
+    const cursor = typing ? '{green-fg}█{/}' : '';
     const footer = extraFooter ? '\n\n' + extraFooter : '';
-    transcriptBox.setContent(body + footer);
+    transcriptBox.setContent(body + cursor + footer);
     transcriptBox.setScrollPerc(100);
     screen.render();
   }
@@ -168,10 +172,13 @@ function createAvatarTranscriptModule(parentBox, screen) {
     const source = String(text || '');
 
     if (!source.length) {
+      typing = false;
       renderTranscript('{gray-fg}Segment complete.{/gray-fg}');
       if (typeof done === 'function') done();
       return;
     }
+
+    typing = true;
 
     const minDuration = 1200;
     const duration = Math.max(minDuration, Number(estimatedDurationMs) || minDuration);
@@ -195,6 +202,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
       if (index >= source.length) {
         clearInterval(typingTimer);
         typingTimer = null;
+        typing = false;
         currentTranscript += '\n\n';
 
         if (speechActive) {
@@ -214,12 +222,14 @@ function createAvatarTranscriptModule(parentBox, screen) {
       currentTranscript += '\n\n';
     }
 
+    typing = false;
     speechActive = false;
     avatar.setTalking(false);
     renderTranscript('{gray-fg}Segment complete.{/gray-fg}');
   }
 
   function endBroadcast() {
+    typing = false;
     speechActive = false;
     avatar.setTalking(false);
     currentTranscript += getTimeStampLine('BROADCAST END:');
@@ -236,6 +246,7 @@ function createAvatarTranscriptModule(parentBox, screen) {
       typingTimer = null;
     }
 
+    typing = false;
     speechActive = false;
     broadcasting = false;
     currentTranscript = '';

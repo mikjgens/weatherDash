@@ -207,7 +207,13 @@ function createRadar(grid, screen, logBox) {
   function renderHeader() {
     if (++slowBlinkTick >= 8) { scanPulse = !scanPulse; slowBlinkTick = 0; }
     if (++slowSpinTick >= 10) { sweepFrame = (sweepFrame + 1) % 4; slowSpinTick = 0; }
-    const scanTag = scanPulse ? '{red-bg}{black-fg} SCANNING {/}' : '{grey-bg}{black-fg} SCANNING {/}';
+    // When fetchAirspace has hit a 429/error, scanDelayMs is backed off above the
+    // base rate — we're NOT actually sweeping, so don't keep pulsing SCANNING (it
+    // read as busy while the link was dead). Surface the retry state instead.
+    const linkLost = scanDelayMs > RADAR_BASE_MS;
+    const scanTag = linkLost
+      ? '{yellow-bg}{black-fg} LINK RETRY {/}'
+      : (scanPulse ? '{red-bg}{black-fg} SCANNING {/}' : '{grey-bg}{black-fg} SCANNING {/}');
     headerBox.setContent(`${scanTag} {cyan-fg}[${['-', '\\', '|', '/'][sweepFrame]}]{/} {yellow-fg}FLIGHTS{/}: {white-fg}${activeFlights.length}{/}   {magenta-fg}TRACK{/}: {white-fg}${activeFlights.length ? currentFlightIndex + 1 : 0}/${activeFlights.length}{/}`);
   }
 

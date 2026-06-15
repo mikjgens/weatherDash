@@ -133,6 +133,12 @@ hardened to keep running without bogging, freezing, or talking over itself:
   errors or rate limits; a feed that fails surfaces its status instead of
   silently freezing on stale numbers, and the whole app has a crash net so one
   bad frame can never take it down.
+- Each data panel shows its health at a glance with a small pulsing dot —
+  **green** when the feed is fresh, **red** when it's gone stale — so you can
+  tell live numbers from frozen ones across the whole board without reading the
+  log. The radar says **LINK RETRY** (instead of pretending to scan) while it's
+  backed off, and a live broadcast types into the transcript behind a blinking
+  cursor.
 - The broadcasts and the hourly chime coordinate so they never double-up or talk
   over each other, even if you mash the broadcast keys, and the radio ducks
   cleanly under anyone speaking and always comes back.

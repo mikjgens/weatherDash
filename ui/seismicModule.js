@@ -277,11 +277,13 @@ function createSeismic(grid, screen, logBox) {
     const rows = Math.max(3, dossierBox.height || 8);
     const top = quakes.slice(0, rows - 1);
 
+    // Keep the strongest magnitude ALWAYS visible (the old blink swapped it for
+    // "LIVE" every 4 frames, hiding the headline number half the time) and pulse a
+    // separate liveness dot instead — same ● vocabulary as the other data panels.
+    const dot = blinkOn ? '{' + strongestColor + '-fg}●{/}' : '{gray-fg}●{/}';
     headerBox.setContent(
       '{white-fg}TOP ' + top.length + '{/} {gray-fg}|{/} {' +
-      strongestColor + '-fg}' +
-      (blinkOn ? magBadge(strongest.mag) : 'LIVE') +
-      '{/}'
+      strongestColor + '-fg}' + magBadge(strongest.mag) + '{/} ' + dot
     );
 
     // Column layout (raw widths): flag(1) ' ' rank(1) ' ' mag(5) depth(5) ' '
