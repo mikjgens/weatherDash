@@ -90,7 +90,10 @@ function createAlerts(grid, screen, logBox) {
   }
 
   function severityColor(value) {
-    const map = { Extreme: 'red', Severe: 'lightred', Moderate: 'yellow', Minor: 'green' };
+    // NOTE: blessed's TAG parser is strict — `{lightred-fg}` is NOT recognized and
+    // renders the literal tag text, whereas `{light-red-fg}` parses correctly. Use
+    // the hyphenated form (this color flows into a `{${color}-fg}` tag below).
+    const map = { Extreme: 'red', Severe: 'light-red', Moderate: 'yellow', Minor: 'green' };
     return map[value] || 'gray';
   }
 
@@ -160,7 +163,7 @@ function createAlerts(grid, screen, logBox) {
     if (severityRank(topSeverity) >= 3) {
       badgeBg = 'red';
       badgeColor = blinkOn ? 'black' : 'white';
-      alertBox.style.border.fg = blinkOn ? 'red' : 'lightred';
+      alertBox.style.border.fg = blinkOn ? 'red' : 'light-red';
     } else if (severityRank(topSeverity) === 2) {
       badgeBg = 'yellow';
       badgeColor = blinkOn ? 'black' : 'white';

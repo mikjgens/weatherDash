@@ -7,8 +7,10 @@
 //
 // Playback model: one file at a time (clear + add). Order is a reshuffled
 // queue so it's truly random and cycles back to the top forever. End-of-track is
-// detected by polling VLC `is_playing` (robust — the old time-math approach
-// sometimes missed the last second and the music just stopped).
+// detected by polling VLC's LABELED `status` reply for `( state stopped )` — the
+// bare `is_playing` integer it replaced got mis-correlated at EOF (VLC replies
+// empty to get_time/get_length and glues is_playing's 0 onto the prompt), which
+// left auto-advance stuck and the music silent after a track ended.
 // =========================================================
 
 const blessed = require('blessed');
@@ -49,7 +51,14 @@ function createRadio(grid, screen, logBox) {
 
   let currentTimeSec = 0;
   let currentLengthSec = 0;
-  let lastIsPlaying = 1;
+  // VLC's playback state, read from the LABELED `status` reply (`( state playing|
+  // stopped|paused )`) — NOT from the bare `is_playing` integer. The old is_playing
+  // approach rode in a 3-wide positional reply queue, but at the exact moment a
+  // track ends VLC replies EMPTY to get_time/get_length and glues is_playing's `0`
+  // onto the prompt as `> 0` — so the queue desynced and the regex rejected it,
+  // leaving the state stuck at "playing" forever and auto-advance never firing
+  // (the "music doesn't loop between tracks" bug). `status` is unambiguous.
+  let vlcState = 'loading';  // 'loading' | 'playing' | 'paused' | 'stopped'
   let sawPlaying = false;    // did VLC ever report THIS track as playing?
   let advancing = false;
   // Skip-storm guard: if files can't be decoded (e.g. a future .mid drop with no
@@ -127,7 +136,7 @@ function createRadio(grid, screen, logBox) {
   function resetTrackTimers() {
     currentTimeSec = 0;
     currentLengthSec = 0;
-    lastIsPlaying = 1;
+    vlcState = 'loading';  // not 'stopped' — a fresh track must not read as ended
     sawPlaying = false;   // fresh track — hasn't been confirmed playing yet
     pendingReplies = [];
   }
@@ -148,12 +157,18 @@ function createRadio(grid, screen, logBox) {
     vlcProcess.stdout.on('data', (chunk) => {
       const lines = String(chunk).split(/\r?\n/);
       for (const raw of lines) {
-        const line = raw.trim();
-        if (!line || !pendingReplies.length || !/^\d+$/.test(line)) continue;
+        // Strip VLC's rc prompt ("> ") which can glue onto the front of a reply
+        // (e.g. "> 0" right after the empty get_time/get_length replies at EOF).
+        const line = raw.replace(/^[>\s]+/, '').trim();
+        if (!line) continue;
+        // Labeled state from `status` — the robust end-of-track signal.
+        const st = line.match(/^\(\s*state\s+(\w+)\s*\)/);
+        if (st) { vlcState = st[1]; if (vlcState === 'playing') sawPlaying = true; continue; }
+        // Bare integers answer the positionally-queued get_time / get_length.
+        if (!pendingReplies.length || !/^\d+$/.test(line)) continue;
         const type = pendingReplies.shift();
         if (type === 'time') currentTimeSec = Number(line);
         else if (type === 'length') currentLengthSec = Number(line);
-        else if (type === 'playing') { lastIsPlaying = Number(line); if (lastIsPlaying === 1) sawPlaying = true; }
       }
     });
     setTimeout(() => { sendVlc('volume ' + NORMAL_VOLUME); renderState(); }, 500);
@@ -214,15 +229,16 @@ function createRadio(grid, screen, logBox) {
   // poll VLC for clock + playing state (one ordered batch)
   function pollVlc() {
     if (!vlcProcess || !hasStartedPlayback || isPaused) return;
-    // Start every 1s batch clean. The replies are bare integers correlated only
-    // by arrival order, so a single dropped/extra reply would desync time vs
-    // length vs is_playing and feed a stale value into maybeAutoNext (spurious
-    // skip or missed end). Dropping any unanswered replies from the previous
-    // batch caps misalignment at one poll and self-heals.
+    // Start every 1s batch clean. get_time / get_length reply as bare integers
+    // correlated only by arrival order, so a dropped/extra reply would desync
+    // them; clearing the queue caps misalignment at one poll and self-heals.
+    // State comes from `status` (LABELED `( state … )`), so it can't be confused
+    // with the integer replies and survives the EOF case where get_time/get_length
+    // come back empty — this is what makes auto-advance reliable.
     pendingReplies = [];
     query('get_time', 'time');
     query('get_length', 'length');
-    query('is_playing', 'playing');
+    sendVlc('status');
   }
 
   // End-of-track: VLC reports is_playing=0 once a single-item playlist finishes.
@@ -236,7 +252,7 @@ function createRadio(grid, screen, logBox) {
   function maybeAutoNext() {
     if (!isPlaying || isPaused || advancing || playbackStalled) return;
     if (Date.now() - startedAt < 2500) return;   // start-up grace (load gap)
-    if (lastIsPlaying !== 0) return;             // still playing
+    if (vlcState !== 'stopped') return;          // still playing/loading
 
     if (sawPlaying) {
       autoNextFails = 0;                         // it really played — genuine end

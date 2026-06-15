@@ -1,117 +1,178 @@
 # weatherDash — Weather Tactical Command
 
 <p align="center">
-  <img src="docs/broadcast.gif" alt="A live weather broadcast running: the pink flamingo reacts to the weather on the left while the anchor's words type out on the LIVE TRANSCRIPT, the panel border lit red for ON-AIR" width="820">
+  <img src="docs/hero.gif" alt="The full weatherDash command center running live: a thermal map of Florida, a global seismic map with an event table, a crypto market tape, an aircraft radar with a fleet readout, world clocks, a red active-alert grid, and a weather broadcast typing out live in the center while a pink flamingo reacts to the sky" width="900">
   <br>
-  <em>A weather broadcast on the air — the anchor's words type out live while the flamingo reacts to the sky.</em>
+  <em>The whole command center, live — a weather broadcast on the air while every panel updates around it.</em>
 </p>
 
 A full-screen **terminal dashboard** for macOS, styled like a tactical command
-console. It runs entirely in your terminal window and shows a wall of live
-information at a glance: weather, earthquakes, weather alerts, the crypto
-market, aircraft overhead, world clocks, a cast of animated voice anchors that
-read the data out loud, a live thermal map of Florida, an always-on braille sky
-with a weather-reactive flamingo, and a built-in radio playing original music.
+console from a 1990s ops room. It runs entirely in your terminal and shows a wall
+of live information at a glance: a thermal map of Florida, weather, earthquakes,
+weather alerts, the crypto market, aircraft overhead, world clocks, a built-in
+radio playing original music, an always-on braille sky with a weather-reactive
+flamingo, and a little newsroom of voices that read the data out loud.
 
-Built with [`blessed`](https://github.com/chjj/blessed) and
-[`blessed-contrib`](https://github.com/yaronn/blessed-contrib) on a 12×12 grid.
+Built on [`blessed`](https://github.com/chjj/blessed) +
+[`blessed-contrib`](https://github.com/yaronn/blessed-contrib), laid out on a
+custom 12×12 grid. No API keys, no accounts — every feed is free and public.
 
-> This is a personal passion project — my first time building something like
-> this. It's meant to be fun to look at and to run on a spare screen.
+## Why I built this
 
-<p align="center">
-  <img src="docs/overview.png" alt="The full weatherDash command center: radio spectrum, market, thermal map of Florida, live broadcast with flamingo, world seismic map, radar, alerts and clocks tiled across one screen" width="900">
-  <br>
-  <em>The whole command center at a glance.</em>
-</p>
+I'm not a career developer. I've spent my working life on the consulting and
+marketing-tech side, and this is my **first real vibe-coding project** — every
+line of it written *with* AI, not by hand. I didn't type this code so much as
+direct it: asking, checking, learning, and asking again, one step at a time.
+
+It actually started with an **old iMac** that could no longer update to the
+newest macOS. I didn't want it to go to waste. Stuck on that old OS, about the
+only thing I could still run was a web-based AI chat in **Firefox** — so that's
+where I started, pasting code back and forth. From there I moved into the
+**terminal** and started building locally, asking the AI what to copy-paste at
+each step, slowly standing up the whole workbench myself. Even learning *that*
+workflow — what a terminal, a repo, a refactor even were — was brand new to me.
+
+It's also a love letter to a few things I've always been into. I grew up in the
+'90s in front of **MS-DOS** and amber terminals. I've always been quietly
+obsessed with **Bloomberg terminals** — that wall of dense, glowing, always-on
+data. And I have a real soft spot for **weather radio broadcasts** and the
+smooth, unbothered music the Weather Channel used to play under the local
+forecast. I loved that sound so much that I **made the soundtrack for this
+myself** (with Suno) — the tracks in [`music/`](music/CREDITS.md) are mine,
+written to score a dashboard exactly like this one.
+
+The build was its own journey. It began as one giant single file, juggled across
+**Qwen** and **DeepSeek** sessions late at night. Somewhere in there I learned
+what *refactoring* actually means, broke the monolith into modules, bounced back
+and forth leveling up, and finally brought it home with **Claude Code (Opus 4.8)**
+across the finish line. A lot of this README is me being proud of problems I
+didn't even know how to describe when I started.
+
+It's freeware. I'd love for people to run it, read it, and learn from it.
 
 ## What's on screen
 
-- **FL Theater** — the centerpiece weather panel for **Clermont, FL** home base,
-  stacked top to bottom:
-  - a **forecast header** (current temp, feels-like, wind + gusts, UV, rain
-    chance, humidity, dew point, today's high/low, cloud, visibility, pressure)
-  - an **hourly strip** — the next several hours of temperature, rain chance,
-    and cloud cover, each colour-coded
-  - a **live thermal map of Florida** — the whole state rendered as a glowing
-    temperature field interpolated from ~23 city sensors, with a temperature
-    legend down the side (home-base **Clermont** is named in the header above)
-  - a **statewide hot/cool ranking** of cities
-- **Seismic activity** — global earthquakes from USGS, with a data table
-  showing magnitude, depth, region, age, and tsunami flags
-- **FL warning siren** — live National Weather Service alerts; when all-clear it
-  shows the feed status, refresh cadence, and what it's watching for
+- **FL Theater** — the centerpiece. A **live thermal map of Florida** (the whole
+  state drawn as a glowing temperature field), topped with a full Clermont
+  forecast and an hourly strip, with a statewide hot/cool city ranking along the
+  bottom.
+- **Live Sky** — a tiny always-on braille scene of the Clermont lakeside with a
+  **pink flamingo** who reacts to the real weather: umbrella in the rain, hunkered
+  down in a storm, leaning into the wind. The sky animates to match conditions and
+  time of day, and the lake keeps rippling.
+- **Live broadcast network** — a newsroom of five characters who read the real
+  data out loud. **No AI writes a word of it** — every line is built from the live
+  numbers (see [Under the hood](#under-the-hood)). Press a key to put one on air.
+- **Seismic activity** — global earthquakes from USGS on a world map, with a table
+  of magnitude, depth, region, age, and tsunami flags.
+- **FL warning siren** — live National Weather Service alerts, with severity-ranked
+  dossiers and countdown timers; when it's all-clear it shows the feed status and
+  what it's watching for.
 - **Market watch** — live crypto prices for 12 assets across two auto-flipping
-  pages, with 1-hour / 24-hour / 7-day change, volume, and market cap (CoinGecko)
-- **Aircraft radar** — planes overhead (live ADS-B), with a per-aircraft analysis
-  card and a **fleet-stats** footer (average/max altitude and speed, climb/
-  descent counts, origin countries)
-- **World clocks** — plus a **cycle** box with sunrise, sunset, daylight length,
-  and the current moon phase + illumination (computed, no API)
-- **Live broadcast network** — a little newsroom of five characters that read
-  the real data out loud. There's no AI writing this: every line is built from
-  the live numbers by a "delight engine," so it sounds like a real broadcast but
-  is fully deterministic. Press a key to put one on the air:
-  - `B` **Weather** — Alex (inland), Samantha (the Gulf coast), and **Lee** (the
-    Atlantic) — a fast-talking, fourth-wall-breaking Florida-man who riffs on
-    whatever Alex and Samantha just said *and* on the rest of the dashboard
-    (earthquakes, crypto, planes overhead). Press `B` 5–6 times in an hour and
-    he never repeats himself.
-  - `I` **Central Florida news** — Walter reads the latest Orlando/Clermont-area
-    headlines in his best anchor voice
-  - `K` **Market** — Penny calls the crypto tape with bull/bear play-by-play
-  - `T` **Total broadcast** — all of the above, back to back, with hand-offs
-  Press the same key again while it's playing to mute/unmute (a `[MUTED]` tag
-  shows on the transcript panel). The radio automatically ducks while anyone's
-  talking, then comes back when they're done.
-- **Live Sky** — a tiny always-on braille scene of the Clermont lakeside, built
-  around one star: a **pink flamingo** wading in the water, always awake with his
-  head up so you can always tell it's a flamingo. He reacts to the live weather —
-  pops a little umbrella when it rains, hunkers down in a storm, leans into the
-  wind, blinks, and shifts which leg he's standing on. Around him the **sky always
-  animates** to match the real conditions and time of day: a sun with turning rays
-  by day; a glowing crescent moon, twinkling stars, and the odd shooting star by
-  night; drifting clouds, wind-blown rain, lightning flashes, and fog as the
-  weather calls for them. Below, the **lake keeps moving** (rippling, with
-  whitecaps when it's breezy). A one-line caption names the condition and
-  temperature. It picks everything from a simple logic tree on the weather code,
-  so it's lightweight and just runs on its own — no keys, no menu. (No snow — this
-  is Clermont, Florida.)
-- **Hourly chime** — a town-clock strike + spoken time in the singing "Bells"
-  voice at the top of every hour (press `C` to toggle off)
-- **Secure radio** — a Winamp-flavored player for the original soundtrack: an
-  animated purple spectrum analyzer, a scrolling title, a position bar, and live
-  bitrate. Shuffles on launch and loops forever. Drop any audio
-  into the `music/` folder and it's picked up automatically
-- **Intel feed** — a live log of what the system is doing
+  pages (1h / 24h / 7d change, volume, market cap), with fresh ticks flashing.
+- **Aircraft radar** — planes overhead from live ADS-B, with a per-aircraft
+  analysis card and a fleet-stats footer (altitude/speed spread, climb/descent
+  counts, origin countries).
+- **World clocks + sun cycle** — six time zones, plus sunrise, sunset, daylight
+  length, and the current moon phase and illumination (all computed, no API).
+- **Secure radio** — a Winamp-style player for the original soundtrack: an animated
+  spectrum analyzer, scrolling title, position bar, and live bitrate. Shuffles on
+  launch and loops forever. Drop any audio into `music/` and it's picked up
+  automatically.
+- **Hourly chime** — a town-clock strike and spoken time at the top of every hour.
+- **Intel feed** — a live log of what the system is doing.
+
+Press **`A`** in the app for a built-in MS-DOS-style **System Briefing** that
+explains every panel, its data source, and the keys.
 
 ## A closer look
 
 **FL Theater — a live thermal map of Florida**
 
-![FL Theater: the state of Florida drawn as a glowing orange-to-red temperature field with a vertical temperature legend, a Clermont forecast header, an hourly strip, and a statewide hot/cool city ranking](docs/fl-theater.png)
+![FL Theater: the state of Florida drawn as a glowing orange-to-red temperature field with a vertical temperature legend, a Clermont forecast header, an hourly temperature/rain/cloud strip, and a statewide hot/cool city ranking](docs/fl-theater.png)
 
-*The whole state rendered as a temperature field interpolated from ~23 city sensors, topped with the Clermont forecast and an hourly strip, with a statewide hot/cool ranking along the bottom.*
+*The whole state rendered as a temperature field interpolated from ~23 city
+sensors, topped with the Clermont forecast and an hourly strip, with a statewide
+hot/cool ranking along the bottom.*
+
+<table>
+<tr>
+<td width="45%">
 
 **Live Sky — a weather-reactive flamingo**
 
-<img src="docs/live-sky.png" alt="A braille-art scene: a pink flamingo standing in a rippling cyan lake under drifting yellow clouds, captioned PARTLY CLOUDY 88F" width="260">
+<img src="docs/live-sky.png" alt="A braille-art scene: a pink flamingo standing in a rippling cyan lake under a drifting yellow cloud, captioned PARTLY CLOUDY 88F" width="240">
 
-*An always-on braille scene of the Clermont lakeside. The flamingo reacts to the real weather — umbrella in rain, leaning into the wind — while the sky animates to match the conditions and time of day.*
+*An always-on braille scene of the Clermont lakeside. He reacts to the real
+weather while the sky animates to match.*
 
-**Vibe Machine — a Winamp-style radio for the original soundtrack**
+</td>
+<td width="55%">
+
+**Vibe Machine — a radio for the original soundtrack**
 
 ![Radio panel: a purple spectrum analyzer under "PLAYING NOW: Mikel Jorgensen - weatherDash", with MP3 - STEREO, the next track, and playback key hints](docs/radio.png)
 
-*An animated spectrum analyzer, scrolling title, position bar and live bitrate. Shuffles on launch and loops forever; drop any audio into `music/` and it's picked up automatically.*
+*An animated spectrum analyzer, scrolling title, position bar and live bitrate.
+Shuffles on launch and loops forever; drop any audio into `music/` and it's
+picked up automatically.*
 
-**Seismic — global earthquakes on a live world map**
+</td>
+</tr>
+</table>
 
-![Seismic panel: a green dot-matrix world map showing the continents, labeled SEISMIC ACTIVITY](docs/seismic.png)
+> Every image here is rendered straight from the dashboard's own panels (see
+> [`scripts/record.js`](scripts/record.js)) — these are the real terminal cells,
+> not desktop screenshots.
 
-*Worldwide earthquakes from the USGS feed, plotted on a world map with a data table of magnitude, depth, region, age and tsunami flags.*
+## Under the hood
 
-> The images above are rendered straight from the dashboard's own panels (see [`scripts/record.js`](scripts/record.js)) — not screenshots of a desktop.
+This is the part I'm proudest of. Almost nothing here is faked or hand-waved —
+it's a pile of small, **deterministic** systems that each do one real thing.
+
+- **A real thermal map, drawn in text.** Florida's actual coastline
+  ([`data/florida_geo.json`](data/florida_geo.json)) is projected, aspect-corrected,
+  and **scanline-filled** into a mask, then every interior pixel is colored by
+  **inverse-distance-weighting** from ~23 live city temperatures. To get twice the
+  vertical resolution out of a terminal, each character cell carries **two
+  independently-colored pixels** using half-block glyphs (`▀`/`▄`) — top color in
+  the foreground, bottom color in the background.
+  See [`ui/floridaMap.js`](ui/floridaMap.js).
+- **The broadcasts are written by math, not AI.** The spoken briefs come from a
+  pure data-in / sentences-out **"delight engine"**
+  ([`ui/weatherNarrative.js`](ui/weatherNarrative.js)): a dew-point comfort scale,
+  a heat-index "Florida tax," a CAPE storm-fuel gauge, barometer trend, Beaufort
+  wind + Douglas sea state, UV burn-time, daylight delta vs. yesterday, and a
+  pure-math moon phase — all threshold ladders. Two house rules keep it honest: it
+  **never says "unknown"** (a missing value drops its whole sentence), and **every
+  unit is converted deliberately** (the source APIs love to sneak metric back in).
+- **One newsroom, five characters, one engine.** `B`/`I`/`K`/`T` all feed a single
+  broadcast runner ([`ui/weatherVoiceModule.js`](ui/weatherVoiceModule.js)). **Lee**,
+  the Atlantic-coast anchor, actually *reacts* — he scores possible comebacks to
+  what the other anchors just said and to the rest of the board (earthquakes,
+  crypto, planes overhead), and leads with the spiciest. A per-press seed rotates
+  the phrasing, so mashing the same key never repeats. Each character's macOS voice
+  is **auto-resolved** from the installed list, never hard-coded.
+- **A flamingo with no random numbers.** The scene
+  ([`ui/weatherSceneModule.js`](ui/weatherSceneModule.js)) is a logic tree on the
+  WMO weather code + day/night → a scene (clear, partly, overcast, fog, rain,
+  storm). His pose is a **pure function of the frame counter** (so it's stable, not
+  jittery), and the braille canvas is multi-hue via a per-pixel **layer map** even
+  though a terminal cell only has one color.
+- **A nervous system.** A tiny singleton event bus
+  ([`core/store.js`](core/store.js)) — the "signal core" — lets every panel publish
+  its headline so the others can feel the whole board's pulse. It's how Lee knows
+  about the earthquake, and how the sky knows what the weather's doing.
+- **A radio that won't quit.** True-shuffle queue that **reshuffles and loops
+  forever**, a spectrum analyzer that's decorative-but-convincing (you can't FFT
+  VLC's output, so it's modeled with per-bar attack/decay), and **end-of-track
+  detection by VLC's reported *state*** rather than fragile time math.
+  See [`ui/radioModule.js`](ui/radioModule.js).
+- **It fixed its own borders.** `blessed-contrib`'s grid rounds every panel
+  independently, so docked borders never quite line up — you get doubled seams. A
+  drop-in [`core/gridLayout.js`](core/gridLayout.js) resolves the 12×12 grid to
+  **shared integer gridlines**, so neighboring borders land on the same column and
+  merge into clean junctions. Zero seams at any size.
 
 ## Requirements
 
@@ -119,18 +180,17 @@ This dashboard is **macOS-only** — it uses built-in Mac tools (`afplay`, `say`
 for sound and speech.
 
 - **macOS**
-- **[Node.js](https://nodejs.org)** (version 18 or newer)
-- **[VLC](https://www.videolan.org/vlc/)** — only needed for the radio.
-  Install it from the website, or with [Homebrew](https://brew.sh):
+- **[Node.js](https://nodejs.org)** 18 or newer
+- **[VLC](https://www.videolan.org/vlc/)** — only needed for the radio. Install it
+  from the website, or with [Homebrew](https://brew.sh):
   ```bash
   brew install --cask vlc
   ```
-- A roomy terminal — it's built to run **full-screen and set-and-forget** on a
-  big display. It targets **271 × 75** characters but adapts its panels to
-  whatever size your terminal actually is (full-screen on a laptop or mirrored to
-  a TV is typically smaller, e.g. ~213 × 66, and that's fine). If the window is
-  too small (below ~200 × 54) it shows a friendly "enlarge your window" message
-  instead of looking broken.
+- A roomy terminal. It's built to run **full-screen and set-and-forget** on a big
+  display. It targets **271 × 75** characters but adapts every panel to whatever
+  size your terminal actually is (full-screen on a laptop or mirrored to a TV is
+  typically smaller, e.g. ~213 × 66, and that's fine). Below ~200 × 54 it shows a
+  friendly "enlarge your window" message instead of looking broken.
 
 ## Running it
 
@@ -139,7 +199,7 @@ for sound and speech.
 git clone https://github.com/mikjgens/weatherDash.git
 cd weatherDash
 
-# 2. Install the libraries it needs (one time)
+# 2. Install the two libraries it needs (one time)
 npm install
 
 # 3. Launch
@@ -166,51 +226,57 @@ To quit: press `q`, `Esc`, or `Ctrl-C`.
 
 ## Built to run for days
 
-This is a set-and-forget dashboard meant to live on a spare screen, so it's
-hardened to keep running without bogging, freezing, or talking over itself:
+It's a set-and-forget dashboard meant to live on a spare screen, so it's hardened
+to keep running without bogging, freezing, or talking over itself:
 
-- Every data feed has a request timeout and backs off (rather than hammering) on
-  errors or rate limits; a feed that fails surfaces its status instead of
-  silently freezing on stale numbers, and the whole app has a crash net so one
-  bad frame can never take it down.
-- Each data panel shows its health at a glance with a small pulsing dot —
-  **green** when the feed is fresh, **red** when it's gone stale — so you can
-  tell live numbers from frozen ones across the whole board without reading the
-  log. The radar says **LINK RETRY** (instead of pretending to scan) while it's
-  backed off, and a live broadcast types into the transcript behind a blinking
-  cursor, with the panel's border lit **red** while anyone's on the air.
-- The broadcasts **and** the hourly chime coordinate so they never double-up or
-  talk over each other, even if you mash the broadcast keys, and the radio ducks
-  cleanly under anyone speaking — the voice anchors **and** the hourly bells —
-  then always comes back up.
+- Every feed has a request timeout and **backs off** (rather than hammering) on
+  errors or rate limits; a feed that fails surfaces its status instead of silently
+  freezing on stale numbers, and a global crash net means one bad frame can never
+  take the app down.
+- Each data panel shows its health with a small pulsing dot — **green** when the
+  feed is fresh, **red** when it's gone stale — so you can tell live numbers from
+  frozen ones across the whole board at a glance.
+- The broadcasts **and** the hourly chime coordinate so they never double up or
+  talk over each other, even if you mash the keys, and the radio ducks cleanly
+  under anyone speaking — voices and bells alike — then always comes back up.
 - Quitting (or just closing the terminal) always shuts the music and voices off,
-  including the startup dial-up sound if you exit while it's still playing —
-  nothing keeps playing in the background.
+  including the startup sound if you exit while it's still playing — nothing keeps
+  running in the background.
 
-A reliability/endurance sweep on 2026-06-16 closed the remaining edge cases here;
-see [IMPLEMENTATION_GUIDE.md](IMPLEMENTATION_GUIDE.md) §2 and
-[CLAUDE.md](CLAUDE.md) for the engineering detail.
+Every module is small and self-contained and the code is meant to be read — if
+you're curious how any of this works, the [`ui/`](ui/) and [`core/`](core/)
+folders are a good place to start.
 
 ## Data sources
 
 All feeds are free and need **no account or API key**: USGS (earthquakes),
 National Weather Service (alerts), Open-Meteo (weather + marine), CoinGecko
 (market), airplanes.live / adsb.lol (aircraft, community ADS-B — the radar uses
-both and fails over between them), and Google News (Central Florida headlines
-for the news broadcast).
+both and fails over between them), and Google News (Central Florida headlines).
+
+## Built with
+
+100% vibe-coded, start to finish — no line of this was written by hand. It began
+on a web-based AI chat in Firefox on an old iMac, grew into one big file across
+**Qwen** and **DeepSeek** sessions, got refactored into modules as I learned how,
+and was brought home with **Claude Code (Opus 4.8)** across the finish line —
+asking, checking, and learning the whole way. The only runtime dependencies are
+`blessed` and `blessed-contrib`; everything else (the thermal map, the delight
+engine, the broadcast network, the flamingo, the radio) was built from scratch
+for this project.
 
 ## License
 
 This is **freeware** — free to use, run, study, modify, and share for any
 **noncommercial** purpose. You just can't sell it or use it commercially.
 
-- **Code:** [PolyForm Noncommercial License 1.0.0](LICENSE) — read it, learn
-  from it, tinker with it, and share it for free; commercial use and selling are
-  not permitted. © 2026 Mikel Jorgensen.
+- **Code:** [PolyForm Noncommercial License 1.0.0](LICENSE) — read it, learn from
+  it, tinker, and share it for free; commercial use and selling are not permitted.
+  © 2026 Mikel Jorgensen.
 - **Music:** the tracks in [`music/`](music/CREDITS.md) are original work by
-  **Mikel Jorgensen**, © 2026, **all rights reserved**. They are *not* covered
-  by the code license — please don't reuse or redistribute them separately.
-- **Sound effects:** the two bundled SFX (`sfx/startup.wav`, `sfx/alert.wav`)
-  are **original, procedurally-generated** retro sounds — see
+  **Mikel Jorgensen**, © 2026, **all rights reserved**. They are *not* covered by
+  the code license — please don't reuse or redistribute them separately.
+- **Sound effects:** the two bundled SFX (`sfx/startup.wav`, `sfx/alert.wav`) are
+  **original, procedurally-generated** retro sounds — see
   [`sfx/README.md`](sfx/README.md). They're covered by the code license; swap in
   your own anytime (same filenames).

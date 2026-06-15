@@ -66,6 +66,15 @@ function createClocks(grid, screen) {
     content: '' 
   });
 
+  // Vertically centre a block of content lines within a box's inner height, so
+  // the top gap and bottom gap match instead of all the slack falling below the
+  // data. Sizes off the box's real height, so it stays balanced on resize.
+  function vcenter(box, lines) {
+    const innerH = Math.max(lines.length, (box.height || 0) - 2);
+    const pad = Math.max(0, Math.floor((innerH - lines.length) / 2));
+    return Array(pad).fill('').concat(lines).join('\n');
+  }
+
   setInterval(() => {
    try {
     const now = new Date();
@@ -97,13 +106,13 @@ function createClocks(grid, screen) {
       daylightStr = `${Math.floor(mins / 60)}h ${mins % 60}m`;
     }
 
-    cycleBox.setContent(
-      ` {cyan-fg}☼{/} {white-fg}${sharedState.sunrise}{/} {gray-fg}RISE{/}\n` +
-      ` {yellow-fg}☾{/} {white-fg}${sharedState.sunset}{/} {gray-fg}SET{/}\n` +
-      ` {gray-fg}DAY{/} {white-fg}${daylightStr}{/}\n` +
-      ` {${moonColor}-fg}${moon.glyph}{/} {white-fg}${moon.name}{/}\n` +
+    cycleBox.setContent(vcenter(cycleBox, [
+      ` {cyan-fg}☼{/} {white-fg}${sharedState.sunrise}{/} {gray-fg}RISE{/}`,
+      ` {yellow-fg}☾{/} {white-fg}${sharedState.sunset}{/} {gray-fg}SET{/}`,
+      ` {gray-fg}DAY{/} {white-fg}${daylightStr}{/}`,
+      ` {${moonColor}-fg}${moon.glyph}{/} {white-fg}${moon.name}{/}`,
       ` {gray-fg}ILL{/} {white-fg}${illum}%{/}`
-    );
+    ]));
 
     // ==========================================
     // 3. WORLD CLOCKS & 60S UPLINK
@@ -142,15 +151,15 @@ function createClocks(grid, screen) {
       }
     }
 
-    worldClockBox.setContent(
-      ` SEA ${sea} | DXB ${dxb}\n` +
-      ` TMR ${tmr} | SWE ${swe}\n` +
-      ` KEN ${ken} | UTC ${utc}\n` +
-      `\n` +
-      ` {cyan-fg}NEXT SYNC EVENT:{/}\n` +
-      ` ${alertTag}T-MINUS ${minLStr}:${secLStr}${alertEnd}\n` +
+    worldClockBox.setContent(vcenter(worldClockBox, [
+      ` SEA ${sea} | DXB ${dxb}`,
+      ` TMR ${tmr} | SWE ${swe}`,
+      ` KEN ${ken} | UTC ${utc}`,
+      ``,
+      ` {cyan-fg}NEXT SYNC EVENT:{/}`,
+      ` ${alertTag}T-MINUS ${minLStr}:${secLStr}${alertEnd}`,
       ` {cyan-fg}60s UPLINK: [${barVisual}{cyan-fg}]{/}`
-    );
+    ]));
 
     screen.render();
    } catch (_) { /* skip a bad clock frame */ }

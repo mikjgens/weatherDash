@@ -1,18 +1,43 @@
 {
   "name": "weatherDash",
   "version": "1.0.0",
+  "description": "WEATHER TACTICAL COMMAND — a full-screen macOS terminal dashboard: a live thermal map of Florida, weather, earthquakes, NWS alerts, crypto, aircraft radar, world clocks, a deterministic spoken-broadcast newsroom, a weather-reactive braille flamingo, and a built-in radio for an original soundtrack. Keyless feeds; built on blessed/blessed-contrib.",
   "main": "app.js",
   "scripts": {
-    "start": "node app.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node app.js"
   },
-  "keywords": [],
-  "author": "Mikel Jorgensen",
+  "keywords": [
+    "terminal",
+    "tui",
+    "dashboard",
+    "blessed",
+    "blessed-contrib",
+    "weather",
+    "weather-dashboard",
+    "ascii-art",
+    "braille",
+    "macos",
+    "cli",
+    "text-to-speech",
+    "ads-b",
+    "retro"
+  ],
+  "author": "Mikel Jorgensen (https://mikeljorgensen.com)",
   "license": "SEE LICENSE IN LICENSE",
-  "description": "macOS terminal weather command dashboard (blessed/blessed-contrib).",
+  "homepage": "https://github.com/mikjgens/weatherDash#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mikjgens/weatherDash.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mikjgens/weatherDash/issues"
+  },
   "engines": {
     "node": ">=18"
   },
+  "os": [
+    "darwin"
+  ],
   "dependencies": {
     "blessed": "^0.1.81",
     "blessed-contrib": "^4.8.13"
