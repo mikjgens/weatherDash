@@ -15,7 +15,7 @@ function createAbout(screen, logBox) {
   const box = blessed.box({
     parent: screen,
     top: 'center', left: 'center',
-    width: '74%', height: '82%',
+    width: 60, height: 20,   // real size is computed from content in show()
     hidden: true,
     tags: true,
     border: { type: 'line' },
@@ -68,7 +68,7 @@ function createAbout(screen, logBox) {
     '{magenta-fg}{bold}KEY MAP{/}',
     '{yellow-fg}[B]{/} weather   {yellow-fg}[I]{/} news   {yellow-fg}[K]{/} market   {yellow-fg}[T]{/} total broadcast',
     '{yellow-fg}[P]{/} play/pause   {yellow-fg}[O]{/} pause   {yellow-fg}[N]{/} next   {yellow-fg}[R]{/} reshuffle',
-    '{yellow-fg}[C]{/} hourly chime   {yellow-fg}[?]{/} this briefing   {yellow-fg}[ESC]/[Q]{/} quit',
+    '{yellow-fg}[C]{/} hourly chime   {yellow-fg}[A]{/} this briefing   {yellow-fg}[ESC]/[Q]{/} quit',
     D,
     '{magenta-fg}{bold}CREDITS{/}',
     '{white-fg}weatherDash{/}   {gray-fg}© 2026{/} {cyan-fg}Mikel Jorgensen{/}',
@@ -84,8 +84,20 @@ function createAbout(screen, logBox) {
     const cur = blinkOn ? '{green-fg}█{/}' : ' ';
     bar.setContent(
       `{green-fg}C:\\WEATHERDASH>{/}${cur}  ` +
-      `{gray-fg}[UP/DN] SCROLL   [?]/[ESC] CLOSE{/}`
+      `{gray-fg}[UP/DN] SCROLL   [A]/[ESC] CLOSE{/}`
     );
+  }
+
+  // Size the dialog to its CONTENT (no dead space), centred for the current
+  // terminal, capped so it never exceeds the screen (then the body scrolls).
+  const visLen = (s) => s.replace(/\{[^}]*\}/g, '').length;
+  function sizeBox() {
+    const maxLine = Math.max(46, ...LINES.map(visLen));
+    const W = Math.min(maxLine + 6, (screen.width || 120) - 6);
+    const H = Math.min(LINES.length + 4, (screen.height || 40) - 4);
+    box.width = W; box.height = H;
+    box.left = Math.max(0, Math.floor(((screen.width || 120) - W) / 2));
+    box.top = Math.max(0, Math.floor(((screen.height || 40) - H) / 2));
   }
 
   function show() {
@@ -93,6 +105,7 @@ function createAbout(screen, logBox) {
     open = true;
     blinkOn = true;
     renderBar();
+    sizeBox();          // fit to content + current terminal size
     box.show();
     box.setFront();
     body.setScrollPerc(0);
@@ -119,7 +132,7 @@ function createAbout(screen, logBox) {
 
   // Close keys live on the focused body so they fire while grabKeys routes
   // everything here. Guarded by `open` so a stale press after close is a no-op.
-  body.key(['escape', 'q', 'Q', '?', 'enter'], () => { if (open) close(); });
+  body.key(['escape', 'q', 'Q', 'a', 'A', 'h', 'H', '?', 'enter'], () => { if (open) close(); });
 
   // stop(): kill the blink timer on app exit so nothing lingers.
   function stop() {

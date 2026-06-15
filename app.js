@@ -159,21 +159,23 @@ const hourlyChime = createHourlyChime(screen, logBox, weatherVoice, radioControl
 // Bottom bar: key map on the left, an "official" credit on the right, padded to
 // the real width so the credit hugs the right edge at any terminal size.
 const footerBox = grid.set(11, 0, 1, 12, blessed.box, {
+  wrap: false,
   style: { fg: 'black', bg: 'cyan' }
 });
 function renderFooter() {
-  const w = footerBox.width || screen.width || 211;
-  const keys = ' [P] PLAY  [N] NEXT  [B] WX  [I] NEWS  [K] MKT  [T] TOTAL  [C] CHIME  [?] ABOUT  [ESC] EXIT ';
-  const credit = 'weatherDash  ·  © 2026 Mikel Jorgensen  ·  mikeljorgensen.com ';
-  const pad = Math.max(2, w - keys.length - credit.length);
-  footerBox.setContent(keys + ' '.repeat(pad) + credit);
+  // Keys on line 1, the full credit on its OWN line 2 — so the website can't
+  // wrap off the right edge (it overran when packed onto the keys line).
+  const keys = ' [P] PLAY  [N] NEXT  [B] WX  [I] NEWS  [K] MKT  [T] TOTAL  [C] CHIME  [A] ABOUT  [ESC] EXIT';
+  const credit = ' weatherDash   © 2026 Mikel Jorgensen   ·   mikeljorgensen.com';
+  footerBox.setContent(keys + '\n' + credit);
 }
 renderFooter();
 
 // MS-DOS-style "SYSTEM BRIEFING" pop-up. [?] toggles it; it's MODAL (grabs the
 // keyboard while open), so [ESC] closes the briefing rather than quitting.
 const about = createAbout(screen, logBox);
-screen.key(['?', 'f1'], () => about.toggle());
+// [A]/[H] open it (no shift needed); [?]/[F1] kept as aliases.
+screen.key(['a', 'A', 'h', 'H', '?', 'f1'], () => about.toggle());
 
 // ---------------------------------------------------------
 // MINIMUM-SIZE GUARD
