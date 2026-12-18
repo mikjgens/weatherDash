@@ -11,7 +11,7 @@ const https = require('https');
 const store = require('../core/store');
 
 function createMarket(grid, screen, logBox) {
-  const marketBox = grid.set(0, 4, 2, 4, blessed.box, {
+  const marketBox = grid.set(0, 4, 2, 3.5, blessed.box, {
     label: ' MARKET WATCH ',
     border: { type: 'line' },
     tags: true,
@@ -209,7 +209,8 @@ function createMarket(grid, screen, logBox) {
     // Separator spans the panel's REAL inner width (was a fixed 61-char literal
     // that floated short of the right edge at 213 and well short at 271).
     const sepW = Math.max(20, (marketBox.width || 63) - 2);
-    let out = `{cyan-fg}ASSET  PRICE        1H      24H     7D      VOL      MCAP{/} ${dot}{gray-fg}[${pageNum}/${totalPages}]{/}\n`;
+    const page = sepW >= 64 ? `[${pageNum}/${totalPages}]` : '';
+    let out = `{cyan-fg}ASSET  PRICE        1H      24H     7D      VOL      MCAP{/} ${dot}{gray-fg}${page}{/}\n`;
     out += '{gray-fg}' + '─'.repeat(sepW) + '{/}\n';
 
     for (let i = 0; i < PAGE_SIZE; i++) {

@@ -14,7 +14,7 @@ const { createGrid } = require('../core/gridLayout');
 const PANELS = [
   [8, 0, 3, 1.5, true],     // logBox / INTEL FEED
   [0, 0, 2, 4, true],       // radio (2 rows; took the SIGNAL FEED row, removed 2026-06-16)
-  [0, 4, 2, 4, true],       // market
+  [0, 4, 2, 3.5, true],       // market
   [0, 7.5, 2, 1.5, true],   // clock LCD
   [0, 9, 2, 1, true],       // cycle
   [0, 10, 2, 2, true],      // worldClock
