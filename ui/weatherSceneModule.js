@@ -80,10 +80,10 @@ function classify(weather) {
   return            { key: 'clear',    name: day ? 'CLEAR' : 'CLEAR NIGHT', glyph: day ? '☀' : '☾', color: day ? 'yellow' : 'white', day };
 }
 
-function createWeatherSceneModule(parentBox, screen) {
+function createWeatherSceneModule(parentBox, screen, width = '34%') {
   const skyBox = blessed.box({
     parent: parentBox,
-    top: 0, left: 0, width: '34%', height: '100%',
+    top: 0, left: 0, width, height: '100%',
     tags: true, wrap: false,
     border: { type: 'line' },
     label: ' CLERMONT SKY ',

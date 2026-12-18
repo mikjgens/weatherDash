@@ -320,8 +320,10 @@ function buildRankings(innerWidth) {
 // BASE MAP BUILDER (runs once, cached)
 // Wider canvas: ~86 char cols × 22 char rows
 // =========================================================
-function createFloridaMap(grid, screen, logBox) {
-  const mapBox = grid.set(2, 0, 6, 4, blessed.box, {
+function createFloridaMap(grid, screen, logBox, {
+  mapArea = [2, 0, 6, 4], telemetryArea = [2, 8, 3, 4], onConditions
+} = {}) {
+  const mapBox = grid.set(...mapArea, blessed.box, {
     label: ' FL THEATER : HEAT MAP + FORECAST ',
     border: { type: 'line' },
     tags: true,
@@ -330,7 +332,7 @@ function createFloridaMap(grid, screen, logBox) {
     content: ''
   });
 
-  const telemetryBox = grid.set(2, 8, 3, 4, blessed.box, {
+  const telemetryBox = telemetryArea && grid.set(...telemetryArea, blessed.box, {
     label: ' LOCAL TELEMETRY ',
     border: { type: 'line' },
     tags: true,
@@ -351,7 +353,7 @@ function createFloridaMap(grid, screen, logBox) {
   let pauseTicks  = 0;
   let displayBuffer = [];
 
-  setInterval(() => {
+  if (telemetryBox) setInterval(() => {
    try {
     if (!telemetryData.length) return;
     let boxH = typeof telemetryBox.height === 'number' ? telemetryBox.height - 2 : 10;
@@ -473,7 +475,12 @@ function createFloridaMap(grid, screen, logBox) {
               high:     d.temperature_2m_max[0],
               low:      d.temperature_2m_min[0]
             };
-            clermontHourly = h; // full 24-element arrays
+            clermontHourly = h;
+            // Headless broadcasts have no voice module to supply the sky.
+            if (onConditions) onConditions({
+              temp: cw.temperature, windMph: cw.windspeed, code: cw.weathercode,
+              isDay: cw.is_day, time: cw.time
+            });
 
             telemetryData = [
               `SYS : SATELLITE UPLINK TO CLERMONT LOCKED`,
