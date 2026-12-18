@@ -1,9 +1,50 @@
-# weatherDash • Clermont broadcast pilot
+# weatherDash • Clermont station
 
-A little Lake County station for the second screen. The sky changes with the weather.
-The flamingo stays up after dark. The bars follow Mikel Jorgensen’s original music.
+## Run the full board
 
-## Record a local take
+Use Linux, Node 24.5 or newer and FFmpeg with the Flite filter and MP3 encoder.
+From the repository root run
+
+```sh
+npm ci
+npm run web
+```
+
+Open `http://127.0.0.1:8787` in Chromium and press **P** to tune in.
+Run `node --test station/web/check.js` in a second terminal to check the running station.
+Set `PORT` to change the local port. The server binds to loopback.
+
+| Key | Action |
+| --- | --- |
+| P / O | Play or pause music / pause only |
+| N / R | Next / random track |
+| B / I / K / T | Weather / news / markets / combined bulletin |
+| C | Toggle automatic reports |
+| F | Fullscreen on desktop, switch between stacked panels and the full grid on a phone |
+| V | Start or stop a local recording in a supported browser |
+
+Click the footer controls or use the phone toolbar. During a report, a desk key toggles
+voice mute. Music keeps playing quietly underneath. With music playing and AUTO on,
+weather runs at :00 and :45 Eastern, local news at :15 and markets at :30. A busy
+desk skips its next slot. Reports use the Mac app’s narrative functions and local
+Flite speech. Character voices differ from the Mac. The web schedule replaces the
+Mac hourly chime. Missing marine data permits an inland-only brief. A combined report
+falls back to weather if the other desks lack recent data.
+
+One server polls the feeds, renders the original terminal panels and sends changed
+rows to viewers. Each browser runs its own playlist and schedule. The radio spectrum,
+transcript and controls are painted on the same 1920×1080 canvas used for recording.
+Portrait mode stacks crops of this canvas. Unavailable NWS checks show an unknown
+alert status. Consult [weather.gov](https://www.weather.gov/) for official warnings.
+
+Keep the tab in the foreground. Recording uses browser memory and stops after ten
+minutes. Chromium saves WebM with the mixed audio. For a continuous channel the
+next step is to keep one dedicated player running on the host, route its picture
+and sound to FFmpeg and rehearse unlisted on YouTube. Browser timers can be
+throttled in background tabs. A public site also needs a decision on serving the
+bundled music directly versus embedding the channel.
+
+## Earlier two-panel Linux pilot
 
 On Linux use Node 24, Python 3 with Pillow, DejaVu Sans Mono and FFmpeg with
 libx264, AAC and showfreqs. On Ubuntu the system packages for the last three
@@ -26,20 +67,3 @@ braille sky share one Clermont reading. Python paints changed cells at 10 Hz.
 FFmpeg adds the stereo spectrum and encodes 720p30 H.264 with AAC. The Mac
 voices, VLC, news, markets and keyboard controls stay in the interactive app.
 This command only writes a local file.
-
-## Path to a live channel
-
-1. **Rehearse on Oracle.** Measure an available Always Free VM under sustained
-   load. Add continuous playlist playback with track metadata, a stale-data
-   indicator, reconnects and service restart. Keep the stream key on the host
-   and redact it from logs. Test unlisted on YouTube over RTMPS. Check sync,
-   text after YouTube compression, dropped frames and recovery after a restart.
-   At 4 Mbps video plus 160 kbps audio, one 30-day uplink uses about 1.35 TB
-   before overhead. Check current tenancy allowances and data provider terms
-   before going public.
-2. **Give phones a front door.** Host a static page on Cloudflare Pages or
-   the same VM. Embed YouTube for playback and chat access via a channel link.
-   Keep the forecast and track readable in portrait with a small now-playing
-   JSON feed from the station. Share cached readings across viewers.
-3. **Make it a ritual.** Try a sunset hour with a slower rotation and a short
-   local weather break. Keep the rest of the hour easy to leave on.

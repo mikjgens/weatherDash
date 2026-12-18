@@ -4,7 +4,8 @@
   "description": "WEATHER TACTICAL COMMAND — a full-screen macOS terminal dashboard: a live thermal map of Florida, weather, earthquakes, NWS alerts, crypto, aircraft radar, world clocks, a deterministic spoken-broadcast newsroom, a weather-reactive braille flamingo, and a built-in radio for an original soundtrack. Keyless feeds; built on blessed/blessed-contrib.",
   "main": "app.js",
   "scripts": {
-    "start": "node app.js"
+    "start": "node app.js",
+    "web": "TZ=America/New_York node --use-env-proxy station/web/server.js"
   },
   "keywords": [
     "terminal",

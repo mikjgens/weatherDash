@@ -13,6 +13,7 @@ class Store extends EventEmitter {
   constructor() {
     super();
 
+    this.updatedAt = {};
     this.state = {
       map: {
         hub: {
@@ -95,6 +96,7 @@ class Store extends EventEmitter {
 
   // --- signal core ---------------------------------------------------------
   setSignal(key, value) {
+    this.updatedAt[key] = Date.now();
     this.state.signals[key] = value;
     this.emit('signal:' + key, value);
   }

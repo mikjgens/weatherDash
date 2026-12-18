@@ -17,7 +17,7 @@ Built on [`blessed`](https://github.com/chjj/blessed) +
 [`blessed-contrib`](https://github.com/yaronn/blessed-contrib), laid out on a
 custom 12×12 grid. No API keys, no accounts — every feed is free and public.
 
-**Linux broadcast pilot** · [Record a 720p Clermont weather and music video](station/README.md) with the same terminal map and flamingo.
+**Browser station** · [Run the full dashboard and record a 1080p take](station/README.md) with music, scheduled weather, news and market reports.
 
 ## Why I built this
 

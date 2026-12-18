@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>weatherDash · Clermont, Florida</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:black;color:#6fe5ec;font:14px monospace}
+main{min-height:100dvh;display:grid;place-items:center}
+#board{display:block;width:min(100vw,177.7778dvh);cursor:pointer}
+#panels,nav{display:none}canvas{display:block;width:100%}
+button{font:inherit;background:#031319;border:1px solid #217b86;color:#7ff5ff;min-height:42px}
+button:active{background:#40d4de;color:black}
+#status{position:fixed;top:0;background:#ffd458;color:black;z-index:3}
+@media (max-aspect-ratio: 6/5) {
+ main{display:block}#board{display:none}#panels{display:block}
+ #panels canvas{border-bottom:1px solid #217b86} nav{width:100%;display:grid;grid-template-columns:repeat(4,1fr);position:sticky;bottom:0;background:black;
+ padding-bottom:env(safe-area-inset-bottom);font-size:12px}
+ body.wide #panels{display:none}body.wide #board{display:block;width:1600px}
+ body.wide #viewport{width:100vw;overflow:auto;height:calc(100dvh - 84px - env(safe-area-inset-bottom))}
+ body.wide nav{position:fixed;left:0;z-index:5}
+}
+</style>
+<main>
+<div id="status" role="status">ESTABLISHING CLERMONT UPLINK…</div>
+<div id="viewport"><canvas id="board" width="1920" height="1080" aria-label="Clermont weather station. P plays music, B reads weather, I reads news, K reads markets, T reads the full bulletin."></canvas></div>
+<div id="panels"></div>
+<nav aria-label="Station controls"></nav>
+</main>
+<script type="module" src="/player.js"></script>
+</html>

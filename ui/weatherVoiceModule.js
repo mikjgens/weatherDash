@@ -130,6 +130,7 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
   let briefSeed = 0;
 
   let lastWeatherUpdate = null;
+  let westUpdated = 0, eastUpdated = 0;
   let isSpeaking = false;
   let isAlertSoundPlaying = false;
 
@@ -418,11 +419,13 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
     );
 
     refreshCoast('WEST COAST', WEST_COAST_LAT, WEST_COAST_LON, (waves, wind) => {
+      westUpdated = Date.now();
       latestWestMarineData = waves;
       latestWestWind = wind;
     });
 
     refreshCoast('EAST COAST', EAST_COAST_LAT, EAST_COAST_LON, (waves, wind) => {
+      eastUpdated = Date.now();
       latestEastMarineData = waves;
       latestEastWind = wind;
     });
@@ -723,6 +726,25 @@ function createWeatherVoice(screen, logBox, avatarTranscript, radioControls) {
   setInterval(refreshAllWeather, WEATHER_REFRESH_MS);
 
   return {
+    // A read-only desk for the web player. Never start Mac audio from a request.
+    bulletin(desk, seed) {
+      const fresh = time => time && Date.now() - time < 2 * WEATHER_REFRESH_MS;
+      const weather = fresh(lastWeatherUpdate) && fresh(westUpdated) && fresh(eastUpdated);
+      const news = newsDataReady() && fresh(store.updatedAt.news);
+      const market = marketDataReady() && fresh(store.updatedAt.market);
+      if (desk === 'news' && news) return buildNewsSegments(seed);
+      if (desk === 'market' && market) return buildMarketSegments(seed);
+      if (desk === 'total' && weather && news && market) return buildTotalSegments(seed);
+      if (desk === 'weather' || desk === 'total') {
+        if (weather) return buildWeatherSegments(seed);
+        if (fresh(lastWeatherUpdate)) {
+          const land = tagToday(latestWeatherData);
+          const inland = narrative.buildInlandBrief(land, weatherCodeToText(land.current.weather_code));
+          return [seg('alex', 'INLAND WEATHER BRIEF', MAIN_VOICE, MAIN_RATE, inland.text)];
+        }
+      }
+      return [];
+    },
     speakLatestBrief,
     speakNews,
     speakMarket,
