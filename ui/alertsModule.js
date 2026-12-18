@@ -46,7 +46,8 @@ function createAlerts(grid, screen, logBox) {
   const ALERT_REFRESH_MS = 2 * 60 * 1000;
 
   let activeAlerts = [];
-  let lastFetchTime = Date.now();
+  let lastFetchTime = 0;
+  let status = 'CONNECTING';
   let blinkOn = false;
   let pulseTick = 0;
   let tickerOffset = 0;
@@ -120,7 +121,8 @@ function createAlerts(grid, screen, logBox) {
     fetchJson(
       'https://api.weather.gov/alerts/active?area=FL',
       (parsed) => {
-        const alerts = Array.isArray(parsed.features) ? parsed.features : [];
+        if (!Array.isArray(parsed.features)) throw new Error('Invalid NWS response');
+        const alerts = parsed.features;
 
         activeAlerts = alerts.sort((a, b) => {
           const pA = a.properties || {};
@@ -144,9 +146,12 @@ function createAlerts(grid, screen, logBox) {
         });
 
         lastFetchTime = Date.now();
+        status = 'ONLINE';
         if (logBox) logBox.log(`ALERT FEED OK: ${activeAlerts.length} ACTIVE FL ALERTS`);
       },
       (err) => {
+        status = lastFetchTime ? 'STALE' : 'OFFLINE';
+        store.setSignal('alerts', null);
         tickerText = 'ALERT FEED ERROR • RETRYING • NWS LINK DOWN ';
         if (logBox) logBox.log(`ALERT FEED ERROR: ${err.message}`);
       }
@@ -172,6 +177,11 @@ function createAlerts(grid, screen, logBox) {
       alertBox.style.border.fg = 'cyan';
     }
 
+    if (status !== 'ONLINE') {
+      alertBox.style.border.fg = 'yellow';
+      headerBox.setContent(`FLORIDA {cyan-fg}ALERT GRID{/} {yellow-bg}{black-fg} ${status} {/}`);
+      return;
+    }
     const badgeText = count > 0 ? `${String(count).padStart(2, '0')} ACTIVE` : '00 CLEAR';
     headerBox.setContent(
       `{white-fg}FLORIDA{/} {cyan-fg}ALERT GRID{/} {${badgeBg}-bg}{${badgeColor}-fg} ${badgeText} {/}`
@@ -179,8 +189,17 @@ function createAlerts(grid, screen, logBox) {
   }
 
   function renderDossier() {
+    if (status !== 'ONLINE') {
+      const age = Math.round((Date.now() - lastFetchTime) / 60000);
+      const last = lastFetchTime ? 'Last successful check ' + age + 'm ago' : 'Awaiting first successful check';
+      dossierBox.setContent([
+        '{yellow-fg}FLORIDA ALERT STATUS UNKNOWN{/}', '',
+        'NWS / ' + last, 'Automatic retry every ' + ALERT_REFRESH_MS / 60000 + ' min',
+        '', '{cyan-fg}Check weather.gov for active warnings{/}'
+      ].join('\n'));
+      return;
+    }
     if (!activeAlerts.length) {
-      const now = new Date();
       const fetchAge = Math.round((Date.now() - lastFetchTime) / 60000);
       const nextMin = ALERT_REFRESH_MS / 60000;
       dossierBox.setContent(
