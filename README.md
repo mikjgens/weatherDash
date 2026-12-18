@@ -17,6 +17,8 @@ Built on [`blessed`](https://github.com/chjj/blessed) +
 [`blessed-contrib`](https://github.com/yaronn/blessed-contrib), laid out on a
 custom 12×12 grid. No API keys, no accounts — every feed is free and public.
 
+**Linux broadcast pilot** · [Record a 720p Clermont weather and music video](station/README.md) with the same terminal map and flamingo.
+
 ## Why I built this
 
 I'm not a career developer. I've spent my working life on the consulting and
@@ -161,7 +163,7 @@ it's a pile of small, **deterministic** systems that each do one real thing.
 
 ## Requirements
 
-This dashboard is **macOS-only** — it uses built-in Mac tools (`afplay`, `say`)
+The interactive dashboard is **macOS-only** — it uses built-in Mac tools (`afplay`, `say`)
 for sound and speech.
 
 - **macOS**
