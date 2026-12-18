@@ -51,16 +51,14 @@ function createRadar(grid, screen, logBox) {
 
   // Central-Florida coverage as a center + radius (the keyless ADS-B feeds take
   // point/radius, not a bbox). Centered near Clermont; 150nm covers the peninsula
-  // core. Two free, NO-KEY community ADS-B sources — we rotate to the other on
-  // failure so one provider being down doesn't kill the panel. (OpenSky used to
-  // serve this anonymously but throttled anonymous access to ~nothing in 2025;
-  // these need no account, so weatherDash stays 100% keyless.)
+  // core. Prefer ADSB.lol. A provider may require credentials or limit
+  // access, in which case the response is not an empty sky.
   const RADAR_LAT = 28.5;
   const RADAR_LON = -81.7;
   const RADAR_RADIUS_NM = 150;
   const RADAR_SOURCES = [
-    (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`,
-    (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`
+    (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,
+    (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`
   ];
   let sourceIndex = 0;
 
@@ -197,9 +195,9 @@ function createRadar(grid, screen, logBox) {
     };
 
     const req = https.get(url, { headers: { 'User-Agent': 'weatherDash-radar (personal dashboard)' } }, (res) => {
-      if (res.statusCode === 429 || res.statusCode === 503) {
+      if (res.statusCode !== 200) {
         res.resume(); // drain the body so the socket is freed
-        if (logBox) logBox.log(`RADAR: RATE LIMITED (${res.statusCode}) - BACKING OFF`);
+        if (logBox) logBox.log(`RADAR: HTTP ERROR (${res.statusCode}) - BACKING OFF`);
         finish(false);
         return;
       }
@@ -208,7 +206,8 @@ function createRadar(grid, screen, logBox) {
       res.on('end', () => {
         try {
           const parsed = JSON.parse(data);
-          activeFlights = (parsed.ac || [])
+          if (!Array.isArray(parsed.ac)) throw new Error('Invalid ADS-B payload');
+          activeFlights = parsed.ac
             .filter(ac => ac && typeof ac.lat === 'number' && typeof ac.lon === 'number')
             .map(buildFlightRecord)
             .sort((a, b) => b.altitudeNum - a.altitudeNum);
