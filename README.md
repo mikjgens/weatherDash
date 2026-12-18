@@ -15,9 +15,13 @@ flamingo, and a little newsroom of voices that read the data out loud.
 
 Built on [`blessed`](https://github.com/chjj/blessed) +
 [`blessed-contrib`](https://github.com/yaronn/blessed-contrib), laid out on a
-custom 12×12 grid. No API keys, no accounts — every feed is free and public.
+custom 12×12 grid. The local dashboard runs without API keys. Feed availability and usage terms vary by provider.
 
 **Browser station** · [Run the full dashboard and record a 1080p take](station/README.md) with music, scheduled weather, news and market reports.
+
+**Public viewing** · [Hosting, request budgets and fallback options](station/HOSTING.md). The static viewing page can run independently of the Linux station.
+
+[![Recorded 1080p browser station screen with the full terminal grid](station/site/studio.png)](station/README.md)
 
 ## Why I built this
 
@@ -236,10 +240,11 @@ folders are a good place to start.
 
 ## Data sources
 
-All feeds are free and need **no account or API key**: USGS (earthquakes),
-National Weather Service (alerts), Open-Meteo (weather + marine), CoinGecko
-(market), airplanes.live / adsb.lol (aircraft, community ADS-B — the radar uses
-both and fails over between them), and Google News (Central Florida headlines).
+USGS supplies earthquakes, the National Weather Service supplies alerts,
+Open-Meteo supplies weather and marine data, and CoinGecko supplies prices.
+The radar prefers ADSB.lol and attempts airplanes.live on failure. That backup
+can require authentication. Central Florida headlines come from Google News
+through RSS2JSON. See the [request budget](station/HOSTING.md) before hosting.
 
 ## Built with
 

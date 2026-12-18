@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; frame-src https://www.youtube-nocookie.com; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>weatherDash · Clermont, Florida</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#02080a; color:#ccf8fc; font:15px/1.5 monospace }
+main { width:min(100%, 1600px, calc((100dvh - 154px) * 16 / 9)); min-width:min(100%,680px); margin:auto }
+header, nav, footer { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px }
+header { color:#50e7eb; border-top:3px solid }
+strong { color:#ff84be; font-size:18px }
+time { margin-left:auto; font-variant-numeric:tabular-nums }
+#picture { background:black; border:1px solid #258489; overflow:auto }
+img, iframe { display:block; width:100%; aspect-ratio:16/9; border:0 }
+[hidden] { display:none }
+button, a { color:#57e9ea; font:inherit }
+button { cursor:pointer; background:#071b20; border:1px solid #258489; padding:8px 13px }
+button:hover,button[aria-pressed=true] { color:black; background:#51ebec }
+#mode { color:#ffcf70; margin-left:auto }
+footer { border-top:1px solid #22646a; color:#acc2ca; font-size:13px; justify-content:space-between }
+@media(max-width:680px) {
+ header { font-size:12px } nav { gap:6px } #mode { width:100% }
+ img { width:1040px } #picture { scrollbar-color:#50e7eb black }
+}
+</style>
+<main>
+<header><strong>weatherDash</strong> CLERMONT / FL <time></time></header>
+<nav aria-label="Station player">
+<button id="stream" hidden>Stream</button>
+<button id="replay" hidden>Replay</button>
+<button id="still" aria-pressed="true">Studio still</button>
+<span id="mode" role="status">ARCHIVE · Recorded screen · Data is historical</span>
+</nav>
+<div id="picture">
+<img src="studio.png" alt="Archived terminal showing the Florida heat map, flamingo, radar, music and station desks">
+</div>
+<footer>
+<span>Original music and console by Mikel Jorgensen</span>
+<a id="channel" hidden>Watch on YouTube</a>
+<a href="https://www.weather.gov/mlb/">Official local weather and warnings ↗</a>
+</footer>
+</main>
+<script src="station.js"></script>
+</html>
