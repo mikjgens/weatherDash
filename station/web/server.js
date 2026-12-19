@@ -4,6 +4,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const synthesize = require('./speech');
 const terminal = require('./terminal')();
+const store = require('../../core/store');
+const { classify } = require('../../ui/weatherSceneModule');
 const music = path.resolve(__dirname, '../../music');
 const tracks = fs.readdirSync(music).filter(name => name.endsWith('.mp3')).sort();
 const clients = new Set();
@@ -13,10 +15,16 @@ let previous = [];
 setInterval(() => {
   if (!clients.size) return;
   const rows = terminal.rows();
+  const weather = store.getSignals().weather;
+  const sky = JSON.stringify({ ...classify(weather), wind: weather?.windMph || 0 });
   const delta = rows.map((row, y) => row === previous[y] ? null : [y, row]).filter(Boolean);
   previous = rows;
   for (const res of clients) {
     if (res.writableNeedDrain) { res.resetFrame = true; continue; }
+    if (sky !== res.lastSky) {
+      res.write('event: sky\ndata: ' + sky + '\n\n');
+      res.lastSky = sky;
+    }
     const changed = res.resetFrame ? rows.map((row, y) => [y, row]) : delta;
     res.resetFrame = false;
     res.write('data: {' + changed.map(([y, row]) => '"' + y + '":' + row).join(',') + '}\n\n');
@@ -62,9 +70,9 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   try {
-    if (url === '/' || url === '/player.js') {
+    if (url === '/' || url === '/player.js' || url === '/lake.js') {
       res.setHeader('Content-Type', url === '/' ? 'text/html; charset=utf-8' : 'text/javascript');
-      return res.end(fs.readFileSync(path.join(__dirname, url === '/' ? 'index.html' : 'player.js')));
+      return res.end(fs.readFileSync(path.join(__dirname, url === '/' ? 'index.html' : url.slice(1))));
     }
     if (url === '/station') return json({
       colors: require('blessed/lib/colors').vcolors,

@@ -31,6 +31,16 @@ Flite speech. Character voices differ from the Mac. The web schedule replaces th
 Mac hourly chime. Missing marine data permits an inland-only brief. A combined report
 falls back to weather if the other desks lack recent data.
 
+### Clermont Sky
+
+Tap the flamingo to say hello. In calm weather, watch for a fish breaking the
+surface. When it rains, the bird tucks an umbrella under its wing. The browser
+draws [the lake](web/lake.js) directly onto the recording canvas using the same
+weather classification as the terminal. The original braille scene still runs
+in the Mac app and the two-panel pilot. No additional weather calls are needed.
+
+### Playback and capture
+
 One server polls the feeds, renders the original terminal panels and sends changed
 rows to viewers. Each browser runs its own playlist and schedule. The radio spectrum,
 transcript and controls are painted on the same 1920×1080 canvas used for recording.

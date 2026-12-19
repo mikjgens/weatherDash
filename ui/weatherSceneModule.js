@@ -545,3 +545,4 @@ function createWeatherSceneModule(parentBox, screen, width = '34%') {
 }
 
 module.exports = createWeatherSceneModule;
+module.exports.classify = classify;

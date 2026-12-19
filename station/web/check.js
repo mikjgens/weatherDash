@@ -9,13 +9,16 @@ test('a new viewer gets the full 213 by 60 terminal', async () => {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let line = '';
   try {
-    while (!line.includes('\n\n')) {
+    while (line.split('\n\n').length < 3) {
       const chunk = await reader.read();
       assert.ok(!chunk.done);
       line += chunk.value;
     }
   } finally { await reader.cancel(); }
-  const rows = JSON.parse(line.split('\n')[0].slice(6));
+  const [sky, board] = line.split('\n\n');
+  assert.ok(sky.startsWith('event: sky\ndata: '));
+  assert.ok(JSON.parse(sky.split('\n')[1].slice(6)).key);
+  const rows = JSON.parse(board.slice(6));
   assert.equal(Object.keys(rows).length, 60);
   const text = Object.values(rows).map(row => row.filter((_, i) => i%2).join('')).join('\n');
   for (const panel of ['CLERMONT SKY', 'FL THEATER', 'LIVE TRANSCRIPT', 'MARKET WATCH',

@@ -1,3 +1,5 @@
+import { createLake } from './lake.js';
+
 const board = document.querySelector('#board');
 const status = document.querySelector('#status');
 const ctx = board.getContext('2d', { alpha: false });
@@ -38,6 +40,15 @@ function glyph(x,y,ch) {
   else if (ch !== ' ') cells.fillText(ch,x,y+H/2,W);
 }
 const events = new EventSource('/frames');
+const lake = createLake();
+// Pixel bounds inside the terminal's sky border, above the conditions row.
+const lakeBounds = [73*W, 12*H, 22*W, 26*H];
+function insideLake(x,y) {
+  const [left,top,w,h] = lakeBounds;
+  return x>=left && x<left+w && y>=top && y<top+h;
+}
+let sky;
+events.addEventListener('sky', e => { sky = JSON.parse(e.data); });
 events.onerror = () => status.textContent = 'UPLINK LOST · DATA STALE · RETRYING';
 events.onmessage = e => {
   status.textContent = '';
@@ -67,6 +78,13 @@ const panels = [
   panel.height = h*H;
   panel.setAttribute('aria-label',label);
   document.querySelector('#panels').append(panel);
+  if (label === 'Sky and bulletin') {
+    panel.onclick = e => {
+      const px = x*W + e.offsetX*panel.width/panel.clientWidth;
+      const py = y*H + e.offsetY*panel.height/panel.clientHeight;
+      if (insideLake(px,py)) lake.greet();
+    };
+  }
   return () => panel.getContext('2d').drawImage(board,x*W,y*H,w*W,h*H,0,0,w*W,h*H);
 });
 
@@ -242,12 +260,19 @@ document.addEventListener('keydown',e => {
 const controls = [...Object.keys(buttons),'v'];
 board.onclick = e => {
   const x = e.offsetX / board.clientWidth, y = e.offsetY / board.clientHeight;
-  if (y>55/60) command(controls[Math.floor(x*controls.length)]);
+  if (insideLake(x*board.width,y*board.height)) lake.greet();
+  else if (y>55/60) command(controls[Math.floor(x*controls.length)]);
   else if (x<1/3 && y<.18) command('p');
 };
 function draw() {
   checkSchedule();
   ctx.drawImage(grid,0,0);
+  // Leave the terminal border and conditions row in place. Render once for
+  // the master recording and all portrait crops.
+  if (sky) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(lake.frame(sky, performance.now()/1000), ...lakeBounds);
+  }
   radio();
   transcript();
   const labels = {...buttons,p:music.paused?'PLAY':'PAUSE', c:automatic?'AUTO ON':'AUTO OFF',
