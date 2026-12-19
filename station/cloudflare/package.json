@@ -1,0 +1,19 @@
+{
+  "name": "weatherdash-preview",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "dev": "wrangler dev",
+    "deploy": "bash deploy.sh",
+    "test": "node --test check.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "esbuild-plugins-node-modules-polyfill": "1.8.3",
+    "wrangler": "4.176.0"
+  },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@echogarden/flite-wasi": "0.1.1"
+  }
+}

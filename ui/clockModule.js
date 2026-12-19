@@ -3,6 +3,7 @@
 // 24-Hour Military Time + Real Sunrise/Sunset Data
 // =========================================================
 
+const stationTime = require('../core/stationTime');
 const blessed = require('blessed');
 const contrib = require('blessed-contrib');
 
@@ -82,8 +83,7 @@ function createClocks(grid, screen) {
     // ==========================================
     // 1. LOCAL CLOCK (MILITARY TIME)
     // ==========================================
-    const hours24 = String(now.getHours()).padStart(2, '0');
-    const minStr = String(now.getMinutes()).padStart(2, '0');
+    const { hour: hours24, minute: minStr } = stationTime(now);
     const colon = now.getSeconds() % 2 === 0 ? ':' : ' ';
     const timeString = `${hours24}${colon}${minStr}`;
 
@@ -128,7 +128,7 @@ function createClocks(grid, screen) {
     const swe = formatTime('Europe/Stockholm');    
     const utc = formatTime('UTC');                 
 
-    const minutesLeft = 59 - now.getMinutes();
+    const minutesLeft = 59 - Number(minStr);
     const secondsLeft = 59 - now.getSeconds();
     const minLStr = String(minutesLeft).padStart(2, '0');
     const secLStr = String(secondsLeft).padStart(2, '0');

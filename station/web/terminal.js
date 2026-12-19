@@ -5,11 +5,10 @@ const { createGrid } = require('../../core/gridLayout');
 const { createWeatherVoice } = require('../../ui/weatherVoiceModule');
 const createTranscript = require('../../ui/avatarTranscriptModule');
 
-// Only the radio, speech playback and operator controls belong to the listener.
-// One set of public feed requests serves all tabs.
-function terminal() {
+// Linux shares this terminal over SSE. Cloudflare runs one per browser tab.
+function terminal(input) {
   const screen = blessed.screen({
-    terminal: 'xterm-256color', fullUnicode: true, dockBorders: true,
+    input, terminal: 'xterm-256color', fullUnicode: true, dockBorders: true,
     output: new Writable({ write(chunk, encoding, done) { done(); } })
   });
   screen.program.cols = 213;

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>weatherDash · Studio access</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#020711;color:#8bedea;font:15px/1.5 monospace;display:grid;place-items:center;min-height:100dvh}
+form{width:min(92vw,420px);border:1px solid #349896;padding:26px;background:#07101e;box-shadow:5px 5px #322953}
+small{letter-spacing:2px;color:#a191f9}h1{color:#ff88b9;font-size:32px;margin:8px 0 26px}h1::after{content:' ▮';color:#50e5de}
+input,button{width:100%;font:16px monospace;border:1px solid #29979d;padding:13px}
+input{background:black;color:white;margin:6px 0 16px}button{background:#50e5de;color:#040819;cursor:pointer}
+p{color:#ffb28b;margin:0}p:not(:empty){margin-top:12px}
+</style>
+<form action="/login" method="post">
+<small>CLERMONT, FL · PRIVATE STUDIO</small>
+<h1>weatherDash</h1>
+<label>Station password<input type="password" name="password" autofocus required maxlength="128" autocomplete="current-password"></label>
+<button>Enter studio →</button>
+<p role="alert"><!--status--></p>
+</form>
+</html>

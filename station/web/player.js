@@ -1,9 +1,10 @@
+import { station, connect, bulletin, speech } from './source.js';
 import { createLake } from './lake.js';
 
 const board = document.querySelector('#board');
 const status = document.querySelector('#status');
 const ctx = board.getContext('2d', { alpha: false });
-const data = await (await fetch('/station')).json();
+const data = await station();
 const palette = data.colors.map(([r,g,b]) => 'rgb(' + [r,g,b] + ')');
 const cyan = '#51e9ed', pink = '#ff7bb9', white = '#eef9fa', dim = '#96afbc', violet = '#aa88ff';
 const W = 9, H = 18;
@@ -39,7 +40,6 @@ function glyph(x,y,ch) {
   else if (ch === '─') cells.fillRect(x,y+9,W,1);
   else if (ch !== ' ') cells.fillText(ch,x,y+H/2,W);
 }
-const events = new EventSource('/frames');
 const lake = createLake();
 // Pixel bounds inside the terminal's sky border, above the conditions row.
 const lakeBounds = [73*W, 12*H, 22*W, 26*H];
@@ -48,11 +48,9 @@ function insideLake(x,y) {
   return x>=left && x<left+w && y>=top && y<top+h;
 }
 let sky;
-events.addEventListener('sky', e => { sky = JSON.parse(e.data); });
-events.onerror = () => status.textContent = 'UPLINK LOST · DATA STALE · RETRYING';
-events.onmessage = e => {
+connect(rows => {
   status.textContent = '';
-  for (const [row,runs] of Object.entries(JSON.parse(e.data))) {
+  for (const [row,runs] of Object.entries(rows)) {
     let x = 0;
     const y = Number(row)*H;
     for (let i=0; i<runs.length; i+=2) {
@@ -63,7 +61,9 @@ events.onmessage = e => {
       for (const ch of chars) { glyph(x,y,ch); x+=W; }
     }
   }
-};
+}, scene => { sky = scene; }, () => {
+  status.textContent = 'UPLINK LOST · DATA STALE · RETRYING';
+});
 
 // Portrait uses crops from the master, so it cannot drift into a second design.
 const portrait = matchMedia('(max-aspect-ratio: 6/5)');
@@ -126,12 +126,10 @@ async function report(desk) {
   busy = true;
   voice.muted = false;
   try {
-    const list = await (await fetch('/desk/'+desk)).json();
+    const list = await bulletin(desk);
     if (!list.length) return message(desk.toUpperCase()+' FEED UNAVAILABLE');
     for (const item of list) {
-      const reply = await fetch(item.url);
-      if (!reply.ok) throw new Error('speech');
-      const url = URL.createObjectURL(await reply.blob());
+      const url = URL.createObjectURL(await speech(item));
       try {
         voice.src = url;
         level.gain.setTargetAtTime(.14,audio.currentTime,.18);

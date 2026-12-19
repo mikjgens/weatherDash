@@ -1,5 +1,12 @@
 # Hosting weatherDash without a per-viewer server bill
 
+## Private Cloudflare studio
+
+For a personal test of the full interactive board on a phone or laptop, run
+the [gated Worker](cloudflare/README.md). It serves the music and station
+behind one password. The terminal and speech engine run in each browser.
+Keep the public viewing page below for large audiences.
+
 ## Keep one studio and one outgoing stream
 
 Run one copy of the [interactive studio](README.md) privately. The server binds

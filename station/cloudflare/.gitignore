@@ -1,0 +1,5 @@
+dist/
+.wrangler/
+.dev.vars*
+manifest.json
+.build-*/

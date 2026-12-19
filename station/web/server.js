@@ -70,7 +70,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   try {
-    if (url === '/' || url === '/player.js' || url === '/lake.js') {
+    if (url === '/' || url === '/player.js' || url === '/lake.js' || url === '/source.js') {
       res.setHeader('Content-Type', url === '/' ? 'text/html; charset=utf-8' : 'text/javascript');
       return res.end(fs.readFileSync(path.join(__dirname, url === '/' ? 'index.html' : url.slice(1))));
     }

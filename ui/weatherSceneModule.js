@@ -32,6 +32,7 @@
 //   still there, standing by), never a crash.
 // =============================================================================
 
+const stationTime = require('../core/stationTime');
 const blessed = require('blessed');
 const store = require('../core/store');
 const { createBrailleCanvas } = require('./brailleCanvas');
@@ -58,7 +59,7 @@ function classify(weather) {
     // Don't show a "broken" calibrating scan — fall back to a calm, real-looking
     // sky picked from the LOCAL clock (sun by day, moon+stars by night) so the
     // panel is always alive. Flips to the true condition the moment data lands.
-    const hr = new Date().getHours();
+    const hr = Number(stationTime().hour);
     const day = hr >= 7 && hr < 19;
     return { key: 'clear', name: 'SYNCING', glyph: day ? '☀' : '☾',
              color: day ? 'yellow' : 'white', day, calibrating: true };

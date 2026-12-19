@@ -8,6 +8,7 @@
 //   E) Statewide rankings hot→cool
 // =========================================================
 
+const stationTime = require('../core/stationTime');
 const blessed = require('blessed');
 const fs      = require('fs');
 const path    = require('path');
@@ -210,7 +211,7 @@ function buildHourlyStrip(innerWidth) {
     return ['{gray-fg}HOURLY FORECAST LOADING...{/}'];
   }
   const h = clermontHourly;
-  const startH = new Date().getHours();
+  const startH = Number(stationTime().hour);
   // Columns are derived from the REAL inner width so the strip always fits the
   // panel — was a hardcoded 14 (then 11), which overflowed once the dashboard
   // actually ran at 213 cols (panel inner ~69) instead of the intended 271. At
@@ -420,7 +421,7 @@ function createFloridaMap(grid, screen, logBox, {
     // walks forward ~14 hours, so in the afternoon/evening it runs past tonight's
     // midnight. With only 1 day of hourly data those columns (12A, 1A, 2A...) came
     // back empty ("--"). Two days = 48 hourly samples, so the strip is always full.
-    // hourly index 0 is still today 00:00 ET, so the getHours() indexing is unchanged;
+    // hourly index 0 is still today 00:00 ET, so the Eastern hour indexing is unchanged;
     // daily[0] is still today (high/low/sunrise/sunset).
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}` +
@@ -451,7 +452,7 @@ function createFloridaMap(grid, screen, logBox, {
             const h   = parsed.hourly;
             const d   = parsed.daily;
             const cw  = parsed.current_weather;
-            const hourIdx = Math.min(new Date().getHours(), (h.apparent_temperature || []).length - 1);
+            const hourIdx = Math.min(Number(stationTime().hour), (h.apparent_temperature || []).length - 1);
 
             const visMi = typeof h.visibility[hourIdx] === 'number'
               ? (h.visibility[hourIdx] / 1609.34).toFixed(1) : '--';
