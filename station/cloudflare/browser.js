@@ -20,7 +20,7 @@ export function connect(update, weather) {
     rows.forEach((row,y) => { if (row !== previous[y]) delta[y] = JSON.parse(row); });
     previous = rows;
     update(delta);
-  },125);
+  },50);
 }
 
 export function bulletin(name) {

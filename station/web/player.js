@@ -99,6 +99,9 @@ function sound() {
     mix = audio.createMediaStreamDestination();
     analyser = audio.createAnalyser();
     analyser.fftSize = 2048;
+    // Smoothing applies per reading. At 30 readings a second this keeps the
+    // bars' rise and fall as gentle as the default was at ten.
+    analyser.smoothingTimeConstant = .93;
     bins = new Uint8Array(analyser.frequencyBinCount);
     level = audio.createGain();
     const master = audio.createDynamicsCompressor();
@@ -263,7 +266,6 @@ board.onclick = e => {
   else if (x<1/3 && y<.18) command('p');
 };
 function draw() {
-  checkSchedule();
   ctx.drawImage(grid,0,0);
   // Leave the terminal border and conditions row in place. Render once for
   // the master recording and all portrait crops.
@@ -291,4 +293,16 @@ function draw() {
   if (status.textContent) { rect(0,55,213,1.5,'#ffd458'); print(2,55.25,status.textContent,'black'); }
   if (portrait.matches && !document.body.classList.contains('wide')) panels.forEach(paint => paint());
 }
-setInterval(draw,100);
+// Paint in step with the display, capped near 30 frames a second, so the lake,
+// spectrum and transcript glide instead of stepping. The painters read the
+// clock or live state, so the frame rate does not change their speed.
+let painted = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (now - painted < 30) return;
+  painted = now;
+  draw();
+}
+requestAnimationFrame(tick);
+// Reports stay on a timer: animation frames stop while a tab is hidden.
+setInterval(checkSchedule,1000);
