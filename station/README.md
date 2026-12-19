@@ -1,5 +1,16 @@
 # weatherDash • Clermont station
 
+## How the board fits together
+
+[The terminal](web/terminal.js) renders the shared panels to a 213×60 grid.
+[The player](web/player.js) paints one 1080p canvas so phones and recordings
+keep the same layout, sky and radio timing.
+
+On Linux, [one station](web/server.js) polls the feeds for every viewer.
+The [Cloudflare build](cloudflare/build.cjs) swaps [the Linux client](web/source.js)
+for [a per-tab terminal](cloudflare/browser.js) so it can run without a persistent server.
+Both use Clermont time to index forecasts. A failed alert check means status unknown.
+
 ## Run the full board
 
 Use Linux, Node 24.5 or newer and FFmpeg with the Flite filter and MP3 encoder.
@@ -41,11 +52,8 @@ in the Mac app and the two-panel pilot. No additional weather calls are needed.
 
 ### Playback and capture
 
-One server polls the feeds, renders the original terminal panels and sends changed
-rows to viewers. Each browser runs its own playlist and schedule. The radio spectrum,
-transcript and controls are painted on the same 1920×1080 canvas used for recording.
-Portrait mode stacks crops of this canvas. Unavailable NWS checks show an unknown
-alert status. Consult [weather.gov](https://www.weather.gov/) for official warnings.
+Each browser runs its own playlist and schedule. Portrait mode stacks crops
+of the recording canvas. Consult [weather.gov](https://www.weather.gov/) for official warnings.
 
 Keep the tab in the foreground. Recording uses browser memory and stops after ten
 minutes. Chromium saves WebM with the mixed audio. For a continuous channel the

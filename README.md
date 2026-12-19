@@ -6,22 +6,35 @@
   <em>The whole command center, live — a weather broadcast on the air while every panel updates around it.</em>
 </p>
 
-A full-screen **terminal dashboard** for macOS, styled like a tactical command
-console from a 1990s ops room. It runs entirely in your terminal and shows a wall
-of live information at a glance: a thermal map of Florida, weather, earthquakes,
-weather alerts, the crypto market, aircraft overhead, world clocks, a built-in
-radio playing original music, an always-on braille sky with a weather-reactive
-flamingo, and a little newsroom of voices that read the data out loud.
+A Florida weather station styled like a tactical console from a 1990s ops room.
+A thermal map, aircraft radar, earthquakes, markets and local news surround a
+weather-reactive flamingo. The radio plays original music and the newsroom
+reads reports generated from the same feeds.
 
-Built on [`blessed`](https://github.com/chjj/blessed) +
-[`blessed-contrib`](https://github.com/yaronn/blessed-contrib), laid out on a
-custom 12×12 grid. The local dashboard runs without API keys. Feed availability and usage terms vary by provider.
-
-**Browser station** · [Run the full dashboard and record a 1080p take](station/README.md) with music, scheduled weather, news and market reports.
-
-**Public viewing** · [Hosting, request budgets and fallback options](station/HOSTING.md). The static viewing page can run independently of the Linux station.
+| Edition | Features |
+| --- | --- |
+| [Mac terminal](#mac-terminal) | Native speech, VLC radio and braille sky |
+| [Browser station](station/README.md) | Linux studio, mobile panels and 1080p capture |
+| [Private Cloudflare studio](station/cloudflare/README.md) | Password gate, in-browser terminal and speech |
+| [Public viewing page](station/HOSTING.md) | YouTube stream, replay and fallback still |
 
 [![Recorded 1080p browser station screen with the full terminal grid](station/site/studio.png)](station/README.md)
+
+## Development
+
+Use Node 24.5+ and FFmpeg with Flite and libmp3lame for the full suite.
+The [Worker](station/cloudflare) has its own lockfile so the Mac app only installs
+the two terminal libraries.
+
+```sh
+npm ci
+npm --prefix station/cloudflare ci
+npm test
+```
+
+The suite checks shared borders, the browser station with feeds offline, and
+the local Cloudflare build and access controls. No account or API keys required.
+Use `npm run web` to try live feeds.
 
 ## Why I built this
 
@@ -165,12 +178,9 @@ it's a pile of small, **deterministic** systems that each do one real thing.
   **shared integer gridlines**, so neighboring borders land on the same column and
   merge into clean junctions. Zero seams at any size.
 
-## Requirements
+## Mac terminal
 
-The interactive dashboard is **macOS-only** — it uses built-in Mac tools (`afplay`, `say`)
-for sound and speech.
-
-- **macOS**
+- **macOS** with built-in `afplay` and `say`
 - **[Node.js](https://nodejs.org)** 18 or newer
 - **[VLC](https://www.videolan.org/vlc/)** — only needed for the radio. Install it
   from the website, or with [Homebrew](https://brew.sh):
@@ -183,18 +193,11 @@ for sound and speech.
   typically smaller, e.g. ~213 × 66, and that's fine). Below ~200 × 54 it shows a
   friendly "enlarge your window" message instead of looking broken.
 
-## Running it
-
-```bash
-# 1. Download the project
+```sh
 git clone https://github.com/mikjgens/weatherDash.git
 cd weatherDash
-
-# 2. Install the two libraries it needs (one time)
-npm install
-
-# 3. Launch
-node app.js
+npm ci
+npm start
 ```
 
 To quit: press `q`, `Esc`, or `Ctrl-C`.
