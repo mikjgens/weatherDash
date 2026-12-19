@@ -102,4 +102,5 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(503).end();
   }
 });
-server.listen(port, '127.0.0.1', () => console.log('weatherDash web on port ' + port));
+server.listen(port, '127.0.0.1', () => console.log('weatherDash web on port ' + server.address().port));
+module.exports = server;

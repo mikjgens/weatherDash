@@ -5,7 +5,7 @@
     "build": "node build.cjs",
     "dev": "wrangler dev",
     "deploy": "bash deploy.sh",
-    "test": "node --test check.cjs"
+    "test": "XDG_CONFIG_HOME=\"$PWD/.wrangler\" WRANGLER_SEND_METRICS=false node --test check.cjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

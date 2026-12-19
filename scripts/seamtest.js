@@ -2,7 +2,7 @@
 // blessed screen with dockBorders, renders, then scans screen.lines for
 // doubled vertical borders (││) and hanging horizontal stubs.
 //
-//   node scripts/seamtest.js            # test both modes at both sizes
+//   node scripts/seamtest.js            # test both modes at all sizes
 //
 // Mode "contrib" = percentage placement exactly like blessed-contrib's grid.
 // Mode "snap"    = integer shared-border placement (the fix under test).
@@ -126,11 +126,11 @@ function run(mode, W, H) {
   screen.destroy();
   console.log(`mode=${mode}  size=${W}x${H}  doubledV=${r.doubledV} doubledH=${r.doubledH}  ` +
     `frame[L'${r.leftFrame}' R'${r.rightFrame}' T'${r.topFrame}']`);
-  if ((r.doubledV || r.doubledH) && r.samples.length) console.log(r.samples.join('\n'));
+  if (mode === 'snap' && r.samples.length) console.log(r.samples.join('\n'));
   return r.doubledV + r.doubledH;
 }
 
-const SIZES = [[213, 66], [271, 75]];
+const SIZES = [[213, 60], [213, 66], [271, 75]];
 let totalSnap = 0;
 for (const [W, H] of SIZES) {
   run('contrib', W, H);
@@ -138,5 +138,6 @@ for (const [W, H] of SIZES) {
   console.log('');
 }
 console.log(totalSnap === 0
-  ? 'PASS: snap layout has zero doubled vertical seams at all tested sizes'
+  ? 'PASS: snap layout has zero doubled seams at all tested sizes'
   : `FAIL: snap layout still has ${totalSnap} doubled seams`);
+if (totalSnap) process.exitCode = 1;

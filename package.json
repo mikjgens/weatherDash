@@ -5,6 +5,9 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
+    "test": "TERM=xterm-256color node scripts/seamtest.js && npm run test:web && npm run test:worker",
+    "test:web": "PORT=0 node --test station/web/check.js",
+    "test:worker": "npm --prefix station/cloudflare run build && npm --prefix station/cloudflare test",
     "web": "TZ=America/New_York node --use-env-proxy station/web/server.js"
   },
   "keywords": [

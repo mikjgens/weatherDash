@@ -1,7 +1,18 @@
-// Run against npm run web. No external requests beyond the station's own feeds.
 const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const base = 'http://127.0.0.1:' + (process.env.PORT || 8787);
+const { test, before, after } = require('node:test');
+const { once } = require('node:events');
+const { Worker } = require('node:worker_threads');
+let base = 'http://127.0.0.1:' + (process.env.PORT || 8787);
+
+if (process.env.PORT === '0') {
+  const station = new Worker(require.resolve('./offline.cjs'));
+  after(() => station.terminate());
+  before(async () => {
+    const [port] = await once(station, 'message', { signal: AbortSignal.timeout(10000) });
+    base = 'http://127.0.0.1:' + port;
+  });
+}
+
 const get = (url, options) => fetch(base + url, { signal: AbortSignal.timeout(15000), ...options });
 
 test('a new viewer gets the full 213 by 60 terminal', async () => {
@@ -25,6 +36,7 @@ test('a new viewer gets the full 213 by 60 terminal', async () => {
     'SEISMIC ACTIVITY', 'FL WARNING SIREN', 'AIRSPACE', 'LOCAL TELEMETRY', 'GLOBAL UPLINK']) {
     assert.ok(text.includes(panel), panel);
   }
+  if (process.env.PORT === '0') assert.match(text, /ALERT GRID\s+OFFLINE/);
   if (/ALERT GRID\s+(OFFLINE|STALE|CONNECTING)/.test(text)) assert.doesNotMatch(text, /ALL CLEAR/);
 });
 
