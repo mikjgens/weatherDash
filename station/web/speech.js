@@ -4,7 +4,8 @@ const { mkdtemp, writeFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const run = promisify(execFile);
-const voices = { alex: 'rms', samantha: 'slt', lee: 'awb', walter: 'kal16', penny: 'slt' };
+// Same casting as the browser build: Walter (British) takes the Scottish voice.
+const voices = { alex: 'rms', samantha: 'slt', lee: 'kal16', walter: 'awb', penny: 'slt' };
 
 // Never interpolate headlines into a shell command or FFmpeg filter.
 async function synthesize({ speaker, text }) {
